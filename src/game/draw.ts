@@ -1,0 +1,893 @@
+import { ENEMIES } from './content'
+import type { ActorId, Emote, EnemyId, SceneId, TowerId } from './types'
+
+type Ctx = CanvasRenderingContext2D
+
+function rgb(hex: string): [number, number, number] {
+  const h = hex.replace('#', '')
+  return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)]
+}
+
+function mix(hex: string, to: string, t: number): string {
+  const a = rgb(hex)
+  const b = rgb(to)
+  const c = a.map((v, i) => Math.round(v + ((b[i] ?? v) - v) * t))
+  return `rgb(${c[0]}, ${c[1]}, ${c[2]})`
+}
+
+function fillStroke(ctx: Ctx, fill: string, stroke = '#2a1d14', width = 3) {
+  ctx.fillStyle = fill
+  ctx.strokeStyle = stroke
+  ctx.lineWidth = width
+  ctx.lineJoin = 'round'
+  ctx.fill()
+  ctx.stroke()
+}
+
+function ear(ctx: Ctx, x: number, y: number, r: number, fur: string, tilt: number) {
+  ctx.beginPath()
+  ctx.ellipse(x, y, r * 0.62, r, tilt, 0, Math.PI * 2)
+  fillStroke(ctx, fur, '#2a1d14', 3)
+  ctx.beginPath()
+  ctx.ellipse(x + Math.cos(tilt) * 2, y + 3, r * 0.32, r * 0.48, tilt, 0, Math.PI * 2)
+  ctx.fillStyle = '#f4a3b8'
+  ctx.fill()
+}
+
+function eye(ctx: Ctx, x: number, y: number, emote: Emote, blink: boolean, cat = false) {
+  ctx.strokeStyle = '#2a1d14'
+  ctx.lineWidth = 2
+  if (blink) {
+    ctx.beginPath()
+    ctx.moveTo(x - 6, y)
+    ctx.quadraticCurveTo(x, y + 3, x + 6, y)
+    ctx.stroke()
+    return
+  }
+  ctx.fillStyle = '#fffaf2'
+  ctx.beginPath()
+  if (emote === 'happy') ctx.ellipse(x, y, 7, 4, 0, 0, Math.PI * 2)
+  else if (cat && emote === 'smug') ctx.ellipse(x, y, 7, 3.2, -0.4, 0, Math.PI * 2)
+  else ctx.ellipse(x, y, cat ? 6.5 : 6.5, cat ? 7.5 : 7.2, 0, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.stroke()
+  if (emote === 'happy') return
+  ctx.fillStyle = '#24170f'
+  ctx.beginPath()
+  ctx.arc(x + (emote === 'worry' ? -1 : 1.4), y + 0.6, cat ? 2.6 : 2.8, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.fillStyle = '#fff'
+  ctx.beginPath()
+  ctx.arc(x + 3, y - 1.4, 1.15, 0, Math.PI * 2)
+  ctx.fill()
+}
+
+function brow(ctx: Ctx, x: number, y: number, emote: Emote) {
+  ctx.strokeStyle = '#3a2718'
+  ctx.lineWidth = 3
+  ctx.lineCap = 'round'
+  ctx.beginPath()
+  if (emote === 'mad' || emote === 'shout') {
+    ctx.moveTo(x - 8, y - 2)
+    ctx.lineTo(x + 8, y + 3)
+  } else if (emote === 'worry') {
+    ctx.moveTo(x - 8, y + 3)
+    ctx.quadraticCurveTo(x, y - 4, x + 8, y + 2)
+  } else if (emote === 'smug') {
+    ctx.moveTo(x - 7, y + 2)
+    ctx.quadraticCurveTo(x + 2, y - 4, x + 8, y - 1)
+  } else {
+    ctx.moveTo(x - 7, y)
+    ctx.lineTo(x + 7, y)
+  }
+  ctx.stroke()
+}
+
+function mouth(ctx: Ctx, x: number, y: number, emote: Emote) {
+  ctx.strokeStyle = '#6d3540'
+  ctx.fillStyle = '#c45a68'
+  ctx.lineWidth = 2.4
+  ctx.lineCap = 'round'
+  ctx.beginPath()
+  if (emote === 'happy') {
+    ctx.moveTo(x - 8, y)
+    ctx.quadraticCurveTo(x, y + 10, x + 9, y - 1)
+    ctx.stroke()
+  } else if (emote === 'smug') {
+    ctx.moveTo(x - 5, y)
+    ctx.quadraticCurveTo(x + 4, y + 6, x + 10, y - 2)
+    ctx.stroke()
+  } else if (emote === 'worry') {
+    ctx.moveTo(x - 7, y + 4)
+    ctx.quadraticCurveTo(x, y - 2, x + 7, y + 5)
+    ctx.stroke()
+  } else if (emote === 'mad') {
+    ctx.moveTo(x - 7, y + 2)
+    ctx.lineTo(x + 8, y + 2)
+    ctx.stroke()
+  } else if (emote === 'shout') {
+    ctx.ellipse(x, y + 4, 6, 7, 0, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.stroke()
+  } else {
+    ctx.moveTo(x - 6, y + 2)
+    ctx.quadraticCurveTo(x, y + 6, x + 7, y + 1)
+    ctx.stroke()
+  }
+}
+
+interface Look {
+  fur: string
+  cloth: string
+  extra?: 'scarf' | 'bandana' | 'chain' | 'shawl' | 'cape' | 'vest'
+  chubby?: boolean
+  glasses?: boolean
+}
+
+function drawRat(ctx: Ctx, emote: Emote, look: Look, time: number) {
+  const blink = emote !== 'shout' && time % 4.2 < 0.14
+  const sway = Math.sin(time * 1.6) * 2
+  ctx.save()
+  ctx.translate(sway, 0)
+
+  ctx.strokeStyle = '#e7a0b4'
+  ctx.lineWidth = 8
+  ctx.lineCap = 'round'
+  ctx.beginPath()
+  ctx.moveTo(-16, -34)
+  ctx.bezierCurveTo(-70, 6, -102, -70, -62, -112)
+  ctx.stroke()
+
+  ear(ctx, -26, -158, 24, look.fur, -0.5)
+
+  ctx.beginPath()
+  ctx.ellipse(0, -74, look.chubby ? 48 : 40, look.chubby ? 54 : 46, 0, 0, Math.PI * 2)
+  fillStroke(ctx, look.cloth, '#2a1d14', 4)
+  ctx.beginPath()
+  ctx.ellipse(8, -70, 16, 24, 0.1, 0, Math.PI * 2)
+  ctx.fillStyle = '#ffe3c2'
+  ctx.fill()
+
+  ctx.fillStyle = look.fur
+  ctx.beginPath()
+  ctx.ellipse(-16, -28, 12, 7, 0.4, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.beginPath()
+  ctx.ellipse(14, -26, 12, 7, -0.3, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.strokeStyle = '#2a1d14'
+  ctx.lineWidth = 2
+  ctx.stroke()
+
+  ctx.strokeStyle = look.fur
+  ctx.lineWidth = 10
+  ctx.beginPath()
+  ctx.moveTo(22, -96)
+  ctx.quadraticCurveTo(48, -70, 36, -40)
+  ctx.stroke()
+  ctx.fillStyle = look.fur
+  ctx.beginPath()
+  ctx.arc(36, -36, 7, 0, Math.PI * 2)
+  ctx.fill()
+
+  ctx.beginPath()
+  ctx.ellipse(16, -142, 38, 32, 0.08, 0, Math.PI * 2)
+  fillStroke(ctx, look.fur, '#2a1d14', 4)
+  ear(ctx, 4, -176, 26, look.fur, -0.2)
+
+  ctx.beginPath()
+  ctx.ellipse(46, -136, 16, 12, 0.2, 0, Math.PI * 2)
+  fillStroke(ctx, mix(look.fur, '#ffe7d0', 0.45), '#2a1d14', 3)
+  ctx.fillStyle = '#e48aa0'
+  ctx.beginPath()
+  ctx.ellipse(58, -136, 5, 4, 0.2, 0, Math.PI * 2)
+  ctx.fill()
+
+  ctx.fillStyle = 'rgba(244, 140, 150, 0.45)'
+  ctx.beginPath()
+  ctx.ellipse(28, -128, 7, 4, 0, 0, Math.PI * 2)
+  ctx.fill()
+
+  eye(ctx, 30, -150, emote, blink)
+  brow(ctx, 30, -164, emote)
+  mouth(ctx, 40, -128, emote)
+
+  ctx.strokeStyle = 'rgba(80, 50, 40, 0.7)'
+  ctx.lineWidth = 1.4
+  ctx.beginPath()
+  ctx.moveTo(52, -140)
+  ctx.lineTo(78, -148)
+  ctx.moveTo(52, -136)
+  ctx.lineTo(80, -136)
+  ctx.moveTo(52, -132)
+  ctx.lineTo(76, -126)
+  ctx.stroke()
+
+  if (look.extra === 'scarf') {
+    ctx.fillStyle = '#f2c14a'
+    ctx.beginPath()
+    ctx.ellipse(8, -108, 18, 7, 0.1, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.strokeStyle = '#8a6420'
+    ctx.lineWidth = 2
+    ctx.stroke()
+    ctx.fillStyle = '#e0ae3a'
+    ctx.beginPath()
+    ctx.moveTo(2, -106)
+    ctx.lineTo(10, -106)
+    ctx.lineTo(6, -78)
+    ctx.closePath()
+    ctx.fill()
+  } else if (look.extra === 'bandana') {
+    ctx.fillStyle = '#2f9d62'
+    ctx.beginPath()
+    ctx.ellipse(8, -108, 16, 6, 0.2, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.beginPath()
+    ctx.moveTo(14, -108)
+    ctx.lineTo(24, -96)
+    ctx.lineTo(12, -98)
+    ctx.fill()
+  } else if (look.extra === 'chain') {
+    ctx.strokeStyle = '#e6c15a'
+    ctx.lineWidth = 3
+    ctx.beginPath()
+    ctx.arc(6, -96, 14, 0.2, 2.2)
+    ctx.stroke()
+    ctx.fillStyle = '#f0d36a'
+    ctx.beginPath()
+    ctx.arc(18, -88, 5, 0, Math.PI * 2)
+    ctx.fill()
+  } else if (look.extra === 'shawl') {
+    ctx.fillStyle = '#7d4c86'
+    ctx.beginPath()
+    ctx.moveTo(-28, -100)
+    ctx.quadraticCurveTo(0, -70, 30, -104)
+    ctx.quadraticCurveTo(8, -60, -30, -96)
+    ctx.fill()
+  }
+  if (look.glasses) {
+    ctx.strokeStyle = '#3a2a22'
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.arc(26, -150, 9, 0, Math.PI * 2)
+    ctx.stroke()
+    ctx.beginPath()
+    ctx.moveTo(35, -150)
+    ctx.lineTo(46, -148)
+    ctx.stroke()
+  }
+  ctx.restore()
+}
+
+function drawCatPortrait(ctx: Ctx, emote: Emote, look: Look, time: number) {
+  const blink = emote !== 'shout' && time % 3.6 < 0.12
+  const sway = Math.sin(time * 1.3) * 1.5
+  ctx.save()
+  ctx.translate(sway, 0)
+  if (look.extra === 'cape') {
+    ctx.fillStyle = '#9e2430'
+    ctx.beginPath()
+    ctx.moveTo(-10, -150)
+    ctx.quadraticCurveTo(-70, -40, -20, 0)
+    ctx.lineTo(30, -10)
+    ctx.quadraticCurveTo(-10, -80, 10, -150)
+    ctx.fill()
+    ctx.strokeStyle = '#5c121c'
+    ctx.lineWidth = 3
+    ctx.stroke()
+  }
+
+  ctx.strokeStyle = look.fur
+  ctx.lineWidth = 10
+  ctx.lineCap = 'round'
+  ctx.beginPath()
+  ctx.moveTo(-8, -40)
+  ctx.quadraticCurveTo(-40, -20, -36, -78)
+  ctx.stroke()
+
+  ctx.beginPath()
+  ctx.ellipse(0, -70, look.chubby ? 46 : 38, 50, 0, 0, Math.PI * 2)
+  fillStroke(ctx, look.cloth, '#2a1d14', 4)
+  ctx.beginPath()
+  ctx.ellipse(4, -66, 16, 26, 0, 0, Math.PI * 2)
+  ctx.fillStyle = mix(look.fur, '#fff4e4', 0.55)
+  ctx.fill()
+
+  ctx.beginPath()
+  ctx.ellipse(8, -150, 40, 34, 0, 0, Math.PI * 2)
+  fillStroke(ctx, look.fur, '#2a1d14', 4)
+
+  const earFur = look.fur
+  ctx.beginPath()
+  ctx.moveTo(-20, -168)
+  ctx.lineTo(-34, -214)
+  ctx.lineTo(2, -176)
+  ctx.closePath()
+  fillStroke(ctx, earFur, '#2a1d14', 3)
+  ctx.beginPath()
+  ctx.moveTo(10, -176)
+  ctx.lineTo(18, -220)
+  ctx.lineTo(40, -168)
+  ctx.closePath()
+  fillStroke(ctx, earFur, '#2a1d14', 3)
+  ctx.fillStyle = '#f3a0b4'
+  ctx.beginPath()
+  ctx.moveTo(-16, -172)
+  ctx.lineTo(-24, -200)
+  ctx.lineTo(-2, -176)
+  ctx.fill()
+  ctx.beginPath()
+  ctx.moveTo(16, -176)
+  ctx.lineTo(22, -204)
+  ctx.lineTo(34, -170)
+  ctx.fill()
+
+  ctx.beginPath()
+  ctx.ellipse(36, -146, 14, 10, 0.15, 0, Math.PI * 2)
+  ctx.fillStyle = mix(look.fur, '#fff', 0.35)
+  ctx.fill()
+  ctx.stroke()
+  ctx.fillStyle = '#e48aa0'
+  ctx.beginPath()
+  ctx.ellipse(46, -146, 4, 3, 0, 0, Math.PI * 2)
+  ctx.fill()
+
+  eye(ctx, 18, -156, emote, blink, true)
+  brow(ctx, 18, -172, emote)
+  mouth(ctx, 30, -136, emote)
+
+  ctx.strokeStyle = 'rgba(60,40,30,0.75)'
+  ctx.lineWidth = 1.3
+  ctx.beginPath()
+  ctx.moveTo(40, -150)
+  ctx.lineTo(74, -158)
+  ctx.moveTo(42, -146)
+  ctx.lineTo(78, -146)
+  ctx.moveTo(40, -142)
+  ctx.lineTo(72, -134)
+  ctx.stroke()
+
+  if (look.extra === 'cape') {
+    ctx.fillStyle = '#f0d36a'
+    ctx.beginPath()
+    ctx.arc(-2, -92, 8, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.strokeStyle = '#8a6420'
+    ctx.stroke()
+  } else if (look.extra === 'vest') {
+    ctx.strokeStyle = '#d7dee8'
+    ctx.lineWidth = 3
+    ctx.beginPath()
+    ctx.moveTo(-8, -100)
+    ctx.lineTo(-8, -48)
+    ctx.moveTo(12, -104)
+    ctx.lineTo(8, -46)
+    ctx.stroke()
+  }
+  ctx.restore()
+}
+
+const LOOKS: Record<ActorId, Look & { cat?: boolean }> = {
+  brie: { fur: '#d08a52', cloth: '#3c6fbe', extra: 'scarf' },
+  pip: { fur: '#e0a868', cloth: '#efd3a4', extra: 'bandana' },
+  nib: { fur: '#b68455', cloth: '#8d3a3a', extra: 'chain', chubby: true },
+  granny: { fur: '#cbb59a', cloth: '#6d4a86', extra: 'shawl', glasses: true },
+  purr: { fur: '#f0923c', cloth: '#f0923c', extra: 'cape', cat: true, chubby: true },
+  mew: { fur: '#9aa3b0', cloth: '#2f3b4c', extra: 'vest', cat: true },
+}
+
+export function drawActor(ctx: Ctx, id: ActorId, emote: Emote, x: number, y: number, scale: number, flip: boolean, time: number) {
+  const look = LOOKS[id]
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.scale(flip ? -scale : scale, scale)
+  ctx.fillStyle = 'rgba(40, 24, 10, 0.2)'
+  ctx.beginPath()
+  ctx.ellipse(10, -6, 46, 12, 0, 0, Math.PI * 2)
+  ctx.fill()
+  if (look.cat) drawCatPortrait(ctx, emote, look, time)
+  else drawRat(ctx, emote, look, time)
+  ctx.restore()
+}
+
+function sky(ctx: Ctx, top: string, mid: string, low: string) {
+  const g = ctx.createLinearGradient(0, 0, 0, 520)
+  g.addColorStop(0, top)
+  g.addColorStop(0.55, mid)
+  g.addColorStop(1, low)
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, 1280, 720)
+}
+
+function cloud(ctx: Ctx, x: number, y: number, s: number) {
+  ctx.fillStyle = 'rgba(255,255,255,0.85)'
+  ctx.beginPath()
+  ctx.ellipse(x, y, 28 * s, 16 * s, 0, 0, Math.PI * 2)
+  ctx.ellipse(x + 24 * s, y + 4 * s, 22 * s, 14 * s, 0, 0, Math.PI * 2)
+  ctx.ellipse(x - 22 * s, y + 6 * s, 18 * s, 12 * s, 0, 0, Math.PI * 2)
+  ctx.fill()
+}
+
+function hill(ctx: Ctx, y: number, color: string, amp: number, phase: number) {
+  ctx.fillStyle = color
+  ctx.beginPath()
+  ctx.moveTo(0, 720)
+  ctx.lineTo(0, y)
+  for (let x = 0; x <= 1280; x += 20) {
+    ctx.lineTo(x, y + Math.sin(x * 0.01 + phase) * amp)
+  }
+  ctx.lineTo(1280, 720)
+  ctx.fill()
+}
+
+function burrow(ctx: Ctx, x: number, y: number, s: number) {
+  ctx.fillStyle = '#6d8f45'
+  ctx.beginPath()
+  ctx.ellipse(x, y, 70 * s, 36 * s, 0, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.fillStyle = '#7ea356'
+  ctx.beginPath()
+  ctx.ellipse(x - 6, y - 8, 54 * s, 26 * s, 0, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.fillStyle = '#3a2a22'
+  ctx.beginPath()
+  ctx.ellipse(x, y + 4, 16 * s, 20 * s, 0, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.fillStyle = '#f2c14a'
+  ctx.beginPath()
+  ctx.arc(x + 34 * s, y - 16, 14 * s, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.fillStyle = '#e0a83a'
+  ctx.beginPath()
+  ctx.arc(x + 30 * s, y - 18, 4 * s, 0, Math.PI * 2)
+  ctx.arc(x + 40 * s, y - 12, 3 * s, 0, Math.PI * 2)
+  ctx.fill()
+}
+
+function flower(ctx: Ctx, x: number, y: number, color: string) {
+  ctx.strokeStyle = '#3e7a32'
+  ctx.lineWidth = 2
+  ctx.beginPath()
+  ctx.moveTo(x, y)
+  ctx.lineTo(x, y - 10)
+  ctx.stroke()
+  ctx.fillStyle = color
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2
+    ctx.beginPath()
+    ctx.arc(x + Math.cos(a) * 4, y - 12 + Math.sin(a) * 4, 3, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  ctx.fillStyle = '#f2d15a'
+  ctx.beginPath()
+  ctx.arc(x, y - 12, 2, 0, Math.PI * 2)
+  ctx.fill()
+}
+
+export function paintScene(ctx: Ctx, scene: SceneId, time: number) {
+  if (scene === 'throne') {
+    sky(ctx, '#4a2030', '#6d3042', '#3a1c28')
+    ctx.fillStyle = '#7a2434'
+    ctx.fillRect(0, 0, 80, 520)
+    ctx.fillRect(1200, 0, 80, 520)
+    ctx.fillStyle = '#f0d2a4'
+    for (const x of [70, 1210]) {
+      ctx.fillRect(x, 150, 10, 70)
+      ctx.beginPath()
+      ctx.arc(x + 5, 145, 14, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    ctx.fillStyle = '#6a2a3c'
+    ctx.fillRect(0, 430, 1280, 290)
+    ctx.fillStyle = '#8d3a48'
+    ctx.beginPath()
+    ctx.moveTo(520, 430)
+    ctx.lineTo(760, 430)
+    ctx.lineTo(860, 720)
+    ctx.lineTo(420, 720)
+    ctx.fill()
+    ctx.fillStyle = '#c45460'
+    ctx.beginPath()
+    ctx.ellipse(640, 470, 90, 36, 0, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = '#e8d2a0'
+    ctx.beginPath()
+    ctx.arc(560, 500, 16, 0, Math.PI * 2)
+    ctx.arc(730, 520, 12, 0, Math.PI * 2)
+    ctx.fill()
+    return
+  }
+
+  if (scene === 'night') {
+    sky(ctx, '#14243a', '#243e58', '#1b3344')
+    ctx.fillStyle = '#f4ecd2'
+    ctx.beginPath()
+    ctx.arc(1040, 110, 36, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = '#1b3348'
+    ctx.beginPath()
+    ctx.arc(1052, 102, 30, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = '#f4ecd2'
+    for (const [x, y, r] of [
+      [120, 80, 1.4],
+      [240, 140, 1.2],
+      [400, 60, 1.6],
+      [680, 100, 1],
+      [860, 50, 1.5],
+    ] as const) {
+      ctx.beginPath()
+      ctx.arc(x, y, r, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    hill(ctx, 430, '#1d4a44', 16, 1)
+    hill(ctx, 490, '#163832', 10, 2)
+    ctx.fillStyle = '#245248'
+    ctx.fillRect(0, 520, 1280, 200)
+    return
+  }
+
+  if (scene === 'dawn') {
+    sky(ctx, '#f6b7c4', '#ffd7a4', '#fff0c8')
+    ctx.fillStyle = '#ffe7b0'
+    ctx.beginPath()
+    ctx.arc(180, 360, 70, 0, Math.PI * 2)
+    ctx.fill()
+    hill(ctx, 400, '#7dae58', 18, 0.4)
+    hill(ctx, 470, '#5e9444', 12, 1.2)
+    ctx.fillStyle = '#6ea24e'
+    ctx.fillRect(0, 520, 1280, 200)
+    burrow(ctx, 860, 500, 1.3)
+    burrow(ctx, 1040, 520, 1)
+    return
+  }
+
+  const warm = scene === 'barley' || scene === 'yarn'
+  sky(ctx, warm ? '#8ec8ef' : '#7ec8f0', warm ? '#f3d7a2' : '#c7ecff', warm ? '#f6e2b0' : '#e7f6c8')
+  ctx.fillStyle = '#fff4c8'
+  ctx.beginPath()
+  ctx.arc(1040, 150, 46, 0, Math.PI * 2)
+  ctx.fill()
+  cloud(ctx, 180 + (time * 12) % 1400, 90, 1.1)
+  cloud(ctx, 640 + (time * 8) % 900, 130, 0.8)
+  if (scene === 'barley') {
+    hill(ctx, 390, '#d2c15a', 16, 0.2)
+    hill(ctx, 460, '#c2a84a', 12, 1)
+    ctx.fillStyle = '#c6b050'
+  } else if (scene === 'creek') {
+    hill(ctx, 400, '#67a84e', 16, 0.5)
+    hill(ctx, 470, '#4e8f55', 10, 1.4)
+    ctx.fillStyle = '#3e98b8'
+    ctx.fillRect(0, 500, 1280, 70)
+    ctx.fillStyle = '#5eae64'
+  } else if (scene === 'yarn') {
+    hill(ctx, 400, '#8d8a62', 12, 0.3)
+    ctx.fillStyle = '#a85a48'
+    ctx.fillRect(80, 300, 70, 150)
+    ctx.fillRect(150, 250, 46, 200)
+    ctx.fillStyle = '#7a6a4e'
+  } else {
+    hill(ctx, 390, '#7dba55', 18, 0.3)
+    hill(ctx, 460, '#5c9a40', 12, 1.1)
+    ctx.fillStyle = '#6eaf4a'
+  }
+  ctx.fillRect(0, 520, 1280, 200)
+  if (scene === 'village' || scene === 'meadow') {
+    burrow(ctx, 780, 500, 1.15)
+    burrow(ctx, 980, 530, 0.9)
+    burrow(ctx, 1120, 500, 0.75)
+    flower(ctx, 700, 540, '#f07a9a')
+    flower(ctx, 740, 560, '#f2d15a')
+    flower(ctx, 900, 560, '#fff')
+  }
+  if (scene === 'barley') {
+    ctx.strokeStyle = '#e6c85a'
+    ctx.lineWidth = 2
+    for (let i = 0; i < 18; i++) {
+      const x = 760 + (i % 9) * 16
+      const y = 500 + Math.floor(i / 9) * 18
+      ctx.beginPath()
+      ctx.moveTo(x, y)
+      ctx.quadraticCurveTo(x + 4, y - 16, x + 1, y - 22)
+      ctx.stroke()
+    }
+  }
+  if (scene === 'meadow') {
+    ctx.fillStyle = '#6b4228'
+    ctx.fillRect(860, 430, 16, 90)
+    ctx.fillRect(980, 430, 16, 90)
+    ctx.fillStyle = '#8d5a34'
+    ctx.fillRect(860, 430, 136, 14)
+  }
+}
+
+function disc(ctx: Ctx, tier: 0 | 1 | 2, fill: string) {
+  ctx.fillStyle = 'rgba(0,0,0,0.22)'
+  ctx.beginPath()
+  ctx.ellipse(2, 10, 18, 8, 0, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.beginPath()
+  ctx.arc(0, 0, 16, 0, Math.PI * 2)
+  fillStroke(ctx, tier === 2 ? '#e7c27a' : tier === 1 ? '#c9a56a' : fill, '#4a301c', 2.5)
+  if (tier > 0) {
+    ctx.beginPath()
+    ctx.arc(0, 0, 11, 0, Math.PI * 2)
+    ctx.strokeStyle = tier === 2 ? '#fff1c4' : '#f0d7a4'
+    ctx.lineWidth = 1.5
+    ctx.stroke()
+  }
+}
+
+export function drawTower(ctx: Ctx, kind: TowerId, tier: 0 | 1 | 2, angle: number, time: number) {
+  ctx.save()
+  if (kind === 'press') {
+    disc(ctx, tier, '#b88858')
+    ctx.fillStyle = '#f2c14a'
+    ctx.beginPath()
+    ctx.arc(0, 0, 9, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.strokeStyle = '#c48a28'
+    ctx.lineWidth = 1.5
+    ctx.beginPath()
+    ctx.arc(0, 0, 5, time, time + 1.4)
+    ctx.stroke()
+    ctx.strokeStyle = '#5c3b22'
+    ctx.lineWidth = 3
+    ctx.beginPath()
+    ctx.moveTo(0, -16)
+    ctx.lineTo(0, -6)
+    ctx.stroke()
+    ctx.restore()
+    return
+  }
+  if (kind === 'banner') {
+    disc(ctx, tier, '#a07848')
+    ctx.strokeStyle = '#5c3b22'
+    ctx.lineWidth = 3
+    ctx.beginPath()
+    ctx.moveTo(0, 6)
+    ctx.lineTo(0, -20)
+    ctx.stroke()
+    const wave = Math.sin(time * 3) * 3
+    ctx.fillStyle = tier === 2 ? '#f0d36a' : '#d64545'
+    ctx.beginPath()
+    ctx.moveTo(0, -20)
+    ctx.lineTo(16, -14 + wave)
+    ctx.lineTo(0, -6)
+    ctx.fill()
+    ctx.fillStyle = '#f2c14a'
+    ctx.beginPath()
+    ctx.moveTo(6, -16 + wave * 0.4)
+    ctx.lineTo(10, -12)
+    ctx.lineTo(6, -10)
+    ctx.fill()
+    ctx.restore()
+    return
+  }
+  if (kind === 'frost') {
+    disc(ctx, tier, '#d5e4ee')
+    ctx.fillStyle = '#8fd4ee'
+    for (const a of [0, 2.2, 4.2]) {
+      ctx.beginPath()
+      ctx.moveTo(Math.cos(a) * 4, Math.sin(a) * 4)
+      ctx.lineTo(Math.cos(a) * 15, Math.sin(a) * 15 - 2)
+      ctx.lineTo(Math.cos(a + 0.5) * 6, Math.sin(a + 0.5) * 6)
+      ctx.fill()
+    }
+    ctx.fillStyle = '#f7fbff'
+    ctx.beginPath()
+    ctx.arc(0, -2, 5, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.restore()
+    return
+  }
+
+  disc(ctx, tier, kind === 'gatling' ? '#6d5844' : '#b88858')
+  ctx.save()
+  ctx.rotate(angle)
+  if (kind === 'crumb') {
+    ctx.fillStyle = '#6e4a2c'
+    ctx.fillRect(0, -4, 18 + tier * 2, 8)
+    ctx.fillStyle = '#e0b15a'
+    ctx.fillRect(14, -5, 5, 10)
+  } else if (kind === 'gatling') {
+    ctx.fillStyle = '#3e342c'
+    const barrels = tier === 2 ? 4 : 3
+    for (let i = 0; i < barrels; i++) {
+      ctx.fillRect(2, -6 + i * 3.2, 16 + tier, 2.4)
+    }
+  } else if (kind === 'mortar') {
+    ctx.translate(0, 0)
+    ctx.rotate(-0.7)
+    ctx.fillStyle = '#4e5840'
+    ctx.fillRect(-2, -6, 20 + tier * 2, 12)
+    ctx.fillStyle = '#f2c14a'
+    ctx.fillRect(8, -6, 4, 12)
+    ctx.fillStyle = '#2c2418'
+    ctx.beginPath()
+    ctx.arc(18 + tier * 2, 0, 5, 0, Math.PI * 2)
+    ctx.fill()
+  } else if (kind === 'sniper') {
+    ctx.strokeStyle = '#3a2e26'
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.moveTo(-8, 8)
+    ctx.lineTo(0, 0)
+    ctx.lineTo(8, 8)
+    ctx.stroke()
+    ctx.fillStyle = '#5c4636'
+    ctx.fillRect(0, -2, 26 + tier * 3, 4)
+    ctx.fillStyle = '#d7dee8'
+    ctx.fillRect(10, -5, 6, 3)
+  }
+  ctx.restore()
+  ctx.restore()
+}
+
+export function drawCatUnit(
+  ctx: Ctx,
+  kind: EnemyId,
+  time: number,
+  flash: number,
+  shield: number,
+  maxShield: number,
+) {
+  const def = ENEMIES[kind]
+  const body = flash > 0 ? mix(def.tint, '#ffffff', 0.7) : def.tint
+  const bob = Math.sin(time * (def.flying ? 6 : 10) + def.radius) 
+  ctx.save()
+  if (def.flying) {
+    const flap = Math.sin(time * 16) * 0.35
+    ctx.fillStyle = 'rgba(90, 70, 120, 0.35)'
+    ctx.beginPath()
+    ctx.ellipse(-2, 6, 16, 5, flap, 0, Math.PI * 2)
+    ctx.ellipse(2, 6, 16, 5, -flap, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  ctx.strokeStyle = body
+  ctx.lineWidth = def.boss ? 4 : 3
+  ctx.lineCap = 'round'
+  ctx.beginPath()
+  ctx.moveTo(-8, 2)
+  ctx.quadraticCurveTo(-16, 8, -12, -6)
+  ctx.stroke()
+
+  ctx.beginPath()
+  ctx.ellipse(-1, 1, def.boss ? 14 : 11, def.boss ? 9 : 7, 0, 0, Math.PI * 2)
+  fillStroke(ctx, body, '#2a1d14', def.boss ? 2.4 : 1.6)
+  ctx.beginPath()
+  ctx.arc(9, -1, def.boss ? 8 : 6.2, 0, Math.PI * 2)
+  fillStroke(ctx, body, '#2a1d14', def.boss ? 2.4 : 1.6)
+
+  ctx.fillStyle = body
+  ctx.beginPath()
+  ctx.moveTo(5, -6)
+  ctx.lineTo(7, -13)
+  ctx.lineTo(11, -5)
+  ctx.moveTo(10, -6)
+  ctx.lineTo(14, -14)
+  ctx.lineTo(16, -4)
+  ctx.fill()
+
+  ctx.fillStyle = '#2a1d14'
+  ctx.beginPath()
+  ctx.arc(11, -2, 1.1, 0, Math.PI * 2)
+  ctx.arc(14, -1, 1.1, 0, Math.PI * 2)
+  ctx.fill()
+
+  if (kind === 'armor' || kind === 'boss3') {
+    ctx.fillStyle = '#c5d0da'
+    ctx.beginPath()
+    ctx.arc(10, -2, 7, Math.PI, 0)
+    ctx.fill()
+    ctx.strokeStyle = '#2a1d14'
+    ctx.stroke()
+  }
+  if (kind === 'runner') {
+    ctx.strokeStyle = 'rgba(255,255,255,0.7)'
+    ctx.lineWidth = 1.4
+    ctx.beginPath()
+    ctx.moveTo(-14, -2)
+    ctx.lineTo(-20, -2)
+    ctx.moveTo(-13, 3)
+    ctx.lineTo(-18, 4)
+    ctx.stroke()
+  }
+  if (kind === 'healer') {
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(4, -8, 8, 4)
+    ctx.fillStyle = '#3aaa6a'
+    ctx.fillRect(7, -4, 2, 6)
+    ctx.fillRect(5, -2, 6, 2)
+  }
+  if (def.boss) {
+    ctx.fillStyle = '#f0d36a'
+    ctx.beginPath()
+    ctx.moveTo(6, -12)
+    ctx.lineTo(8, -17)
+    ctx.lineTo(11, -12)
+    ctx.lineTo(14, -18)
+    ctx.lineTo(16, -11)
+    ctx.fill()
+  }
+  if (maxShield > 0 && shield > 0) {
+    ctx.strokeStyle = `rgba(150, 220, 255, ${0.35 + (shield / maxShield) * 0.5})`
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.arc(4, 0, 16 + (kind === 'boss5' ? 6 : 0), 0, Math.PI * 2)
+    ctx.stroke()
+  }
+  void bob
+  ctx.restore()
+}
+
+export function drawPad(ctx: Ctx, x: number, y: number, hot: boolean, pulse: number) {
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.fillStyle = 'rgba(0,0,0,0.18)'
+  ctx.beginPath()
+  ctx.ellipse(2, 6, 18, 8, 0, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.beginPath()
+  ctx.arc(0, 0, 16, 0, Math.PI * 2)
+  ctx.fillStyle = hot ? '#f3e2c0' : '#d9d0c2'
+  ctx.fill()
+  ctx.strokeStyle = hot ? '#e6b15c' : '#8a7560'
+  ctx.lineWidth = hot ? 3 : 2
+  ctx.stroke()
+  ctx.strokeStyle = hot ? `rgba(230, 177, 92, ${0.4 + pulse * 0.4})` : 'rgba(90,70,50,0.35)'
+  ctx.lineWidth = 1.5
+  ctx.setLineDash([3, 3])
+  ctx.beginPath()
+  ctx.arc(0, 0, 8, 0, Math.PI * 2)
+  ctx.stroke()
+  ctx.setLineDash([])
+  ctx.restore()
+}
+
+export function drawCheeseDoor(ctx: Ctx, flash: number) {
+  ctx.save()
+  ctx.translate(18, 0)
+  ctx.fillStyle = 'rgba(0,0,0,0.2)'
+  ctx.beginPath()
+  ctx.ellipse(0, 8, 22, 8, 0, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.fillStyle = '#6b4228'
+  ctx.beginPath()
+  ctx.moveTo(-18, 8)
+  ctx.lineTo(-18, -8)
+  ctx.quadraticCurveTo(-18, -28, 0, -30)
+  ctx.quadraticCurveTo(18, -28, 18, -8)
+  ctx.lineTo(18, 8)
+  ctx.fill()
+  ctx.fillStyle = flash > 0 ? '#ffb4a8' : '#f2c14a'
+  ctx.beginPath()
+  ctx.arc(0, -6, 14, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.fillStyle = '#e0a83a'
+  ctx.beginPath()
+  ctx.arc(-4, -10, 3, 0, Math.PI * 2)
+  ctx.arc(5, -4, 2.4, 0, Math.PI * 2)
+  ctx.arc(-2, 0, 2, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.restore()
+}
+
+export function drawWarFlag(ctx: Ctx, time: number) {
+  ctx.save()
+  ctx.strokeStyle = '#4a301c'
+  ctx.lineWidth = 3
+  ctx.beginPath()
+  ctx.moveTo(0, 10)
+  ctx.lineTo(0, -16)
+  ctx.stroke()
+  const w = Math.sin(time * 3) * 2
+  ctx.fillStyle = '#c62828'
+  ctx.beginPath()
+  ctx.moveTo(0, -16)
+  ctx.lineTo(16, -10 + w)
+  ctx.lineTo(0, -2)
+  ctx.fill()
+  ctx.restore()
+}

@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Whiskerhold</title>
+    <meta
+      name="description"
+      content="Whiskerhold is a tower defense game. Rats hold the burrow. The Cat Legion wants the cheese."
+    />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='36' r='18' fill='%23d08a52'/%3E%3Ccircle cx='18' cy='18' r='10' fill='%23d08a52'/%3E%3Ccircle cx='46' cy='18' r='10' fill='%23d08a52'/%3E%3Ccircle cx='18' cy='18' r='5' fill='%23f4a3b8'/%3E%3Ccircle cx='46' cy='18' r='5' fill='%23f4a3b8'/%3E%3Ccircle cx='26' cy='34' r='2.2' fill='%23241c14'/%3E%3Ccircle cx='38' cy='34' r='2.2' fill='%23241c14'/%3E%3C/svg%3E"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <div id="frame">
+        <canvas id="view" width="1280" height="720"></canvas>
+
+        <div id="hud" class="hidden">
+          <header class="topbar">
+            <div class="stats">
+              <div class="stat gold" title="Crumbs">
+                <span class="coin" aria-hidden="true"></span>
+                <span id="gold">0</span>
+              </div>
+              <div class="stat lives" title="Lives">
+                <span class="heart" aria-hidden="true"></span>
+                <span id="lives">0</span>
+              </div>
+            </div>
+            <div class="waveblock">
+              <div id="level-name">Meadow Gate</div>
+              <div id="wave-label">1/8</div>
+              <div id="preview"></div>
+              <button id="call-wave" type="button">Start wave</button>
+            </div>
+            <div class="controls">
+              <button id="speed" type="button" title="Speed (F)">1×</button>
+              <button id="pause" type="button" title="Pause (Space)">❚❚</button>
+              <button id="mute" type="button" title="Mute (M)">♪</button>
+              <button id="gear" type="button" title="Settings">⚙</button>
+            </div>
+          </header>
+
+          <div id="bossbar" class="hidden">
+            <div id="boss-name">Boss</div>
+            <div class="track"><div id="boss-fill"></div></div>
+          </div>
+
+          <aside id="abilities">
+            <button class="ab" data-ab="bomb" type="button">
+              <b>Cheese</b>
+              <small>Bomb</small>
+              <i></i>
+            </button>
+            <button class="ab" data-ab="glue" type="button">
+              <b>Glue</b>
+              <small>Pot</small>
+              <i></i>
+            </button>
+            <button class="ab" data-ab="drum" type="button">
+              <b>War</b>
+              <small>Drum</small>
+              <i></i>
+            </button>
+          </aside>
+
+          <div id="toast" class="hidden"></div>
+          <div id="banner" class="hidden"></div>
+
+          <footer id="dock">
+            <div id="dock-info">
+              <div>
+                <strong id="info-title">Choose a tower</strong>
+                <span id="info-stats"></span>
+              </div>
+              <div id="info-actions" class="hidden">
+                <button id="btn-up" type="button">Upgrade</button>
+                <button id="btn-sell" type="button">Sell</button>
+              </div>
+            </div>
+            <div id="cards"></div>
+          </footer>
+        </div>
+
+        <div id="pause-layer" class="hidden">
+          <div class="pause-card">
+            <h2>Paused</h2>
+            <p>The cats are waiting. Rude of them, but useful.</p>
+            <button id="resume" type="button" class="btn">Resume</button>
+          </div>
+        </div>
+
+        <section id="title" class="overlay">
+          <div class="title-card">
+            <p class="eyebrow">A burrow defense</p>
+            <h1>Whiskerhold</h1>
+            <p class="tag">The cats want the cheese. The rats have other plans.</p>
+            <div class="title-actions">
+              <button id="play" type="button" class="btn">Defend the burrow</button>
+              <button id="story" type="button" class="btn ghost">Story</button>
+              <button id="how" type="button" class="btn ghost">How to play</button>
+            </div>
+          </div>
+        </section>
+
+        <section id="levels" class="overlay hidden">
+          <div class="levels-head">
+            <button id="back-title" type="button" class="btn ghost">Back</button>
+            <h2>Choose a hold</h2>
+            <p>Win a road to open the next. Stars remember your best stand.</p>
+          </div>
+          <div id="level-grid" class="level-grid"></div>
+        </section>
+
+        <section id="cutscene" class="overlay hidden">
+          <button id="skip" type="button" class="btn ghost skip">Skip</button>
+          <div id="dialogue">
+            <div id="who">Whiskerhold</div>
+            <p id="line"></p>
+            <span class="advance">Click or space</span>
+          </div>
+        </section>
+
+        <section id="result" class="overlay hidden">
+          <div class="result-card">
+            <p id="result-kicker" class="eyebrow">Hold</p>
+            <h2 id="result-title">The burrow stands</h2>
+            <div id="result-stars" class="stars"></div>
+            <p id="result-quip"></p>
+            <ul id="result-stats"></ul>
+            <div class="result-actions">
+              <button id="result-next" type="button" class="btn">Next hold</button>
+              <button id="result-retry" type="button" class="btn ghost">Defend again</button>
+              <button id="result-map" type="button" class="btn ghost">All holds</button>
+            </div>
+          </div>
+        </section>
+
+        <div id="modal" class="hidden">
+          <div class="sheet">
+            <h2 id="modal-title">How to play</h2>
+            <div id="modal-body"></div>
+            <button id="modal-close" type="button" class="btn">Close</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

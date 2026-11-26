@@ -1,0 +1,911 @@
+import '@fontsource/fredoka/latin-400.css'
+import '@fontsource/fredoka/latin-600.css'
+import '@fontsource/fredoka/latin-700.css'
+import './style.css'
+import { Sfx } from './game/audio'
+import { botAct } from './game/bot'
+import {
+  ABILITIES,
+  CUTSCENES,
+  ENEMIES,
+  TOWER_ORDER,
+  TOWERS,
+  getLevel,
+  getLevels,
+  waveGroups,
+} from './game/content'
+import { drawCatUnit, drawTower } from './game/draw'
+import {
+  STEP,
+  bossAlive,
+  callPreview,
+  callWave,
+  createMatch,
+  nextWaveIndex,
+  sellRefund,
+  starCount,
+  step,
+  towerStats,
+  tryBuild,
+  trySell,
+  tryUpgrade,
+  upgradeCost,
+  useAbility,
+} from './game/engine'
+import { dist2, WORLD, type Vec } from './game/geom'
+import { enemyLabel, mapCanvas, renderBackdrop, renderPlay, renderScene, renderTitle } from './game/render'
+import type { AbilityId, Cue, Match, TowerId } from './game/types'
+
+const params = new URLSearchParams(location.search)
+const botOn = params.get('bot') === '1'
+const skipStory = params.get('skip') === '1'
+
+const sfx = new Sfx()
+const frame = must('frame')
+const canvas = mustCanvas('view')
+const ctx: CanvasRenderingContext2D =
+  canvas.getContext('2d') ??
+  (() => {
+    throw new Error('Canvas is unavailable')
+  })()
+
+type Screen = 'title' | 'levels' | 'cutscene' | 'play' | 'result'
+let screen: Screen = 'title'
+let match: Match | null = null
+let speed: 1 | 2 = 1
+let paused = false
+let placing: TowerId | null = null
+let selected: number | null = null
+let arming: AbilityId | null = null
+let hover: Vec | null = null
+let outcomeLock = false
+let pausedByModal = false
+let resultWin = false
+let modalOpen = false
+let previewSig = ''
+let toastUntil = 0
+let restartArmed = false
+
+interface Save {
+  seenIntro: boolean
+  unlocked: number
+  stars: number[]
+  muted: boolean
+}
+
+const SAVE_KEY = 'whiskerhold-v1'
+let save = loadSave()
+sfx.muted = save.muted || params.get('mute') === '1'
+
+let cues: Cue[] = []
+let cueIndex = 0
+let shown = 0
+let cueFrom = 0
+let afterCue: () => void = () => showTitle()
+
+const goldEl = must('gold')
+const livesEl = must('lives')
+const levelNameEl = must('level-name')
+const waveLabelEl = must('wave-label')
+const previewEl = must('preview')
+const callBtn = mustButton('call-wave')
+const infoTitle = must('info-title')
+const infoStats = must('info-stats')
+const infoActions = must('info-actions')
+const btnUp = mustButton('btn-up')
+const btnSell = mustButton('btn-sell')
+const toastEl = must('toast')
+const bannerEl = must('banner')
+const bossBar = must('bossbar')
+const bossName = must('boss-name')
+const bossFill = must('boss-fill') as HTMLElement
+
+function must(id: string): HTMLElement {
+  const node = document.getElementById(id)
+  if (!node) throw new Error(`Missing #${id}`)
+  return node
+}
+function mustButton(id: string): HTMLButtonElement {
+  const node = must(id)
+  if (!(node instanceof HTMLButtonElement)) throw new Error(`#${id} is not a button`)
+  return node
+}
+function mustCanvas(id: string): HTMLCanvasElement {
+  const node = must(id)
+  if (!(node instanceof HTMLCanvasElement)) throw new Error(`#${id} is not a canvas`)
+  return node
+}
+
+function freshSave(): Save {
+  return { seenIntro: false, unlocked: 1, stars: [0, 0, 0, 0, 0], muted: false }
+}
+function loadSave(): Save {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY)
+    if (!raw) return freshSave()
+    const parsed = JSON.parse(raw) as Partial<Save>
+    const stars = [0, 0, 0, 0, 0]
+    for (let i = 0; i < 5; i++) stars[i] = clampStar(parsed.stars?.[i])
+    return {
+      seenIntro: Boolean(parsed.seenIntro),
+      unlocked: Math.min(5, Math.max(1, Number(parsed.unlocked) || 1)),
+      stars,
+      muted: Boolean(parsed.muted),
+    }
+  } catch {
+    return freshSave()
+  }
+}
+function clampStar(value: unknown): number {
+  const n = typeof value === 'number' ? value : 0
+  return Math.max(0, Math.min(3, Math.round(n)))
+}
+function writeSave() {
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(save))
+  } catch {
+    /* private mode */
+  }
+}
+
+function fitCanvas() {
+  const dpr = Math.min(2, window.devicePixelRatio || 1)
+  canvas.width = WORLD.w * dpr
+  canvas.height = WORLD.h * dpr
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+}
+
+function show(id: string, on: boolean) {
+  must(id).classList.toggle('hidden', !on)
+}
+
+function setScreen(next: Screen) {
+  screen = next
+  show('title', next === 'title')
+  show('levels', next === 'levels')
+  show('cutscene', next === 'cutscene')
+  show('result', next === 'result')
+  show('hud', next === 'play')
+  if (next !== 'play') {
+    paused = false
+    show('pause-layer', false)
+  }
+}
+
+function showTitle() {
+  closeModal()
+  setScreen('title')
+}
+
+function showLevels() {
+  closeModal()
+  buildLevelGrid()
+  setScreen('levels')
+}
+
+function playCutscene(id: string, next: () => void) {
+  cues = CUTSCENES[id] ?? []
+  if (cues.length === 0 || skipStory) {
+    next()
+    return
+  }
+  cueIndex = 0
+  shown = 0
+  cueFrom = performance.now()
+  afterCue = next
+  setScreen('cutscene')
+  paintCue()
+}
+
+function currentCue(): Cue | undefined {
+  return cues[cueIndex]
+}
+
+function paintCue() {
+  const cue = currentCue()
+  if (!cue) return
+  const who = must('who')
+  who.textContent = cue.speaker
+  who.className = cue.side === 'narrator' ? 'narrator' : cue.side === 'right' && cue.speaker.includes('Purr') ? 'cat' : ''
+  const full = cue.text
+  must('line').textContent = full.slice(0, Math.floor(shown))
+}
+
+function advanceCue() {
+  const cue = currentCue()
+  if (!cue) return
+  if (shown < cue.text.length) {
+    shown = cue.text.length
+    paintCue()
+    return
+  }
+  if (cueIndex + 1 < cues.length) {
+    cueIndex += 1
+    shown = 0
+    cueFrom = performance.now()
+    paintCue()
+    return
+  }
+  afterCue()
+}
+
+function startLevel(id: string) {
+  match = createMatch(id)
+  speed = 1
+  paused = false
+  placing = null
+  selected = null
+  arming = null
+  hover = null
+  outcomeLock = false
+  previewSig = ''
+  restartArmed = false
+  setScreen('play')
+  show('pause-layer', false)
+  updateHud()
+}
+
+function beginLevel(id: string) {
+  const level = getLevel(id)
+  playCutscene(level.pre, () => startLevel(id))
+}
+
+function saveWin(index: number, stars: number) {
+  save.stars[index] = Math.max(save.stars[index] ?? 0, stars)
+  save.unlocked = Math.max(save.unlocked, Math.min(5, index + 2))
+  writeSave()
+}
+
+function showResult(win: boolean, stars: number, levelIndex: number) {
+  resultWin = win
+  const level = getLevels()[levelIndex]
+  must('result-kicker').textContent = level?.name ?? 'Hold'
+  must('result-title').textContent = win ? 'The burrow stands' : 'The cats got in'
+  const quips = [
+    'The cats got the couch. The couch is taking it personally.',
+    'Victory, with cat hair on the curtains.',
+    'A few crumbs lost. The good blankets made it.',
+    'The burrow barely looked up from its cheese.',
+  ]
+  must('result-quip').textContent = quips[win ? stars : 0] ?? quips[1]!
+  const starsEl = must('result-stars')
+  starsEl.innerHTML = ''
+  for (let i = 1; i <= 3; i++) {
+    const span = document.createElement('span')
+    span.textContent = '★'
+    if (win && i <= stars) {
+      span.className = 'on'
+      span.style.animationDelay = `${i * 0.12}s`
+    }
+    starsEl.appendChild(span)
+  }
+  const stats = must('result-stats')
+  stats.innerHTML = ''
+  if (match) {
+    for (const [label, value] of [
+      ['Lives', `${match.lives}/${match.maxLives}`],
+      ['Sent home', String(match.kills)],
+      ['Crumbs', String(Math.round(match.earned))],
+    ] as const) {
+      const li = document.createElement('li')
+      li.textContent = `${label}: ${value}`
+      stats.appendChild(li)
+    }
+  }
+  const next = mustButton('result-next')
+  const more = win && levelIndex < 4
+  next.classList.toggle('hidden', !more)
+  setScreen('result')
+}
+
+function worldPoint(event: PointerEvent): Vec {
+  const rect = canvas.getBoundingClientRect()
+  return {
+    x: ((event.clientX - rect.left) / rect.width) * WORLD.w,
+    y: ((event.clientY - rect.top) / rect.height) * WORLD.h,
+  }
+}
+
+function slotAt(p: Vec): number | null {
+  if (!match) return null
+  let best = -1
+  let bestD = 32 * 32
+  match.level.slots.forEach((slot, index) => {
+    const d = dist2(p, slot)
+    if (d < bestD) {
+      bestD = d
+      best = index
+    }
+  })
+  return best >= 0 ? best : null
+}
+
+function towerAt(p: Vec): number | null {
+  if (!match) return null
+  let best: number | null = null
+  let bestD = 30 * 30
+  for (const tower of match.towers) {
+    const d = dist2(p, tower)
+    if (d < bestD) {
+      bestD = d
+      best = tower.id
+    }
+  }
+  return best
+}
+
+function toast(text: string) {
+  toastEl.textContent = text
+  toastEl.classList.remove('hidden')
+  toastUntil = performance.now() + 2400
+}
+
+function showBanner(text: string, boss = false) {
+  bannerEl.textContent = text
+  bannerEl.classList.toggle('boss', boss)
+  bannerEl.classList.remove('hidden')
+  bannerEl.style.animation = 'none'
+  void bannerEl.offsetWidth
+  bannerEl.style.animation = ''
+  window.setTimeout(() => bannerEl.classList.add('hidden'), 1500)
+}
+
+function onMap(p: Vec) {
+  if (!match || screen !== 'play' || paused || modalOpen) return
+  if (match.phase === 'won' || match.phase === 'lost') return
+  sfx.unlock()
+  if (arming) {
+    const res = useAbility(match, arming, p.x, p.y)
+    if (!res.ok && res.reason) toast(res.reason)
+    if (res.ok || arming === 'drum') arming = null
+    if (res.ok) sfx.ui()
+    frame.classList.toggle('cross', arming != null)
+    return
+  }
+  const slot = slotAt(p)
+  if (placing && slot != null && !match.towers.some((t) => t.slot === slot)) {
+    const res = tryBuild(match, slot, placing)
+    if (!res.ok && res.reason) toast(res.reason)
+    else selected = match.towers[match.towers.length - 1]?.id ?? null
+    return
+  }
+  const tower = towerAt(p)
+  if (tower != null) {
+    selected = tower
+    placing = null
+    return
+  }
+  if (slot != null && !placing) toast('Pick a tower along the bottom first.')
+  selected = null
+  placing = null
+}
+
+function togglePause(force?: boolean) {
+  if (screen !== 'play') return
+  paused = force ?? !paused
+  show('pause-layer', paused && !modalOpen)
+  mustButton('pause').setAttribute('aria-pressed', paused ? 'true' : 'false')
+}
+
+function toggleSpeed() {
+  speed = speed === 1 ? 2 : 1
+  mustButton('speed').textContent = speed === 1 ? '1×' : '2×'
+  mustButton('speed').classList.toggle('on', speed === 2)
+}
+
+function toggleMute() {
+  sfx.muted = !sfx.muted
+  save.muted = sfx.muted
+  writeSave()
+  mustButton('mute').textContent = sfx.muted ? '✕' : '♪'
+  mustButton('mute').setAttribute('aria-pressed', sfx.muted ? 'true' : 'false')
+}
+
+function openModal(title: string, body: string) {
+  modalOpen = true
+  must('modal-title').textContent = title
+  must('modal-body').innerHTML = body
+  show('modal', true)
+  if (screen === 'play') show('pause-layer', false)
+}
+function closeModal() {
+  modalOpen = false
+  restartArmed = false
+  show('modal', false)
+  if (pausedByModal) {
+    pausedByModal = false
+    paused = false
+    show('pause-layer', false)
+    return
+  }
+  if (paused && screen === 'play') show('pause-layer', true)
+}
+
+function howHtml(): string {
+  return `
+    <div class="help-grid">
+      <div>
+        <h3>The hold</h3>
+        <p>Cats march the dirt road toward the cheese door. Each one that arrives costs lives. Last life lost, the couch is theirs.</p>
+        <h3>Building</h3>
+        <p>Pick a tower, then a stone pad. The ring is its reach. Upgrade twice, or sell for 60% of what you spent.</p>
+        <h3>Sky-cats</h3>
+        <p>Cannons, mortars, mint, and glue ignore anything airborne. Whiskerguns and the Longtail Rifle do not.</p>
+      </div>
+      <div>
+        <h3>Waves</h3>
+        <p>Start each march when you are ready. After that, call the next wave early for extra crumbs. Wait too long and it starts itself.</p>
+        <h3>Abilities</h3>
+        <p>Cheese Bomb splashes any cat. Glue Pot sticks to the road. War Drum speeds every tower for a moment.</p>
+        <h3>Stars</h3>
+        <p>Clear the hold for one star. Keep 40% of your lives for two. Keep 75% for three.</p>
+      </div>
+    </div>
+    <h3>Keys</h3>
+    <div class="keys">
+      <span><kbd>1</kbd>–<kbd>7</kbd> towers</span>
+      <span><kbd>U</kbd> upgrade</span>
+      <span><kbd>Enter</kbd> call wave</span>
+      <span><kbd>Space</kbd> pause</span>
+      <span><kbd>F</kbd> speed</span>
+      <span><kbd>M</kbd> mute</span>
+      <span><kbd>Esc</kbd> cancel</span>
+    </div>`
+}
+
+function settingsHtml(): string {
+  return `
+    <p>The hold is paused.</p>
+    <div class="result-actions">
+      <button id="set-restart" type="button" class="btn">Restart hold</button>
+      <button id="set-map" type="button" class="btn ghost">Abandon to map</button>
+      <button id="set-how" type="button" class="btn ghost">How to play</button>
+    </div>`
+}
+
+function wireSettings() {
+  const restart = document.getElementById('set-restart')
+  const map = document.getElementById('set-map')
+  const how = document.getElementById('set-how')
+  restart?.addEventListener('click', () => {
+    if (!restartArmed) {
+      restartArmed = true
+      restart.textContent = 'Really restart?'
+      return
+    }
+    if (match) {
+      closeModal()
+      startLevel(match.level.id)
+    }
+  })
+  map?.addEventListener('click', () => {
+    closeModal()
+    showLevels()
+  })
+  how?.addEventListener('click', () => openModal('How to play', howHtml()))
+}
+
+function buildCards() {
+  const row = must('cards')
+  row.innerHTML = ''
+  for (const id of TOWER_ORDER) {
+    const def = TOWERS[id]
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'card'
+    button.dataset.tower = id
+    const icon = document.createElement('canvas')
+    icon.width = 120
+    icon.height = 72
+    const ictx = icon.getContext('2d')
+    if (ictx) {
+      ictx.translate(60, 40)
+      drawTower(ictx, id, 0, id === 'mortar' ? -0.4 : 0.2, 0)
+    }
+    const name = document.createElement('div')
+    name.className = 'nm'
+    name.textContent = def.name
+    const price = document.createElement('div')
+    price.className = 'pr'
+    price.innerHTML = `<i></i>${def.cost}`
+    button.append(icon, name, price)
+    button.addEventListener('click', () => {
+      placing = placing === id ? null : id
+      selected = null
+      arming = null
+      frame.classList.remove('cross')
+    })
+    row.appendChild(button)
+  }
+}
+
+function buildLevelGrid() {
+  const grid = must('level-grid')
+  grid.innerHTML = ''
+  for (const level of getLevels()) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'level'
+    const open = level.index < save.unlocked
+    if (!open) button.classList.add('locked')
+    const thumb = document.createElement('canvas')
+    thumb.width = 320
+    thumb.height = 180
+    const src = mapCanvas(createMatch(level.id))
+    const tctx = thumb.getContext('2d')
+    tctx?.drawImage(src, 0, 0, 320, 180)
+    const name = document.createElement('div')
+    name.className = 'ln'
+    name.textContent = level.name
+    const sub = document.createElement('div')
+    sub.className = 'ls'
+    sub.textContent = open ? `${level.waves.length} waves` : 'Locked'
+    const stars = document.createElement('div')
+    stars.className = 'st'
+    const got = save.stars[level.index] ?? 0
+    stars.textContent = open ? `${'★'.repeat(got)}${'☆'.repeat(3 - got)}` : ''
+    button.append(thumb, name, sub, stars)
+    button.addEventListener('click', () => {
+      if (open) beginLevel(level.id)
+    })
+    grid.appendChild(button)
+  }
+}
+
+function selectedTower() {
+  return match?.towers.find((tower) => tower.id === selected) ?? null
+}
+
+function updateHud() {
+  if (!match || screen !== 'play') return
+  goldEl.textContent = String(Math.floor(match.gold))
+  livesEl.textContent = String(match.lives)
+  levelNameEl.textContent = match.level.name
+  const shownWave = match.phase === 'prep' ? 1 : Math.min(match.level.waves.length, Math.max(1, match.waveIndex + 1))
+  waveLabelEl.textContent = `${shownWave}/${match.level.waves.length}`
+
+  const preview = callPreview(match)
+  callBtn.textContent = preview.label
+  callBtn.disabled = !preview.enabled
+
+  const next = nextWaveIndex(match)
+  const wave = match.level.waves[next]
+  const sig = `${match.phase}:${next}:${wave ? waveGroups(wave).map((g) => g.kind + g.count).join('.') : ''}`
+  if (sig !== previewSig && wave) {
+    previewSig = sig
+    previewEl.innerHTML = ''
+    if (match.phase === 'wave' && match.started.some((started) => !started)) {
+      const label = document.createElement('div')
+      label.className = 'pip'
+      label.textContent = 'Next'
+      previewEl.appendChild(label)
+    }
+    for (const group of waveGroups(wave)) {
+      const pip = document.createElement('div')
+      pip.className = 'pip'
+      pip.title = ENEMIES[group.kind].name
+      const icon = document.createElement('canvas')
+      icon.width = 42
+      icon.height = 32
+      const ictx = icon.getContext('2d')
+      if (ictx) {
+        ictx.translate(16, 18)
+        drawCatUnit(ictx, group.kind, 0, 0, 0, ENEMIES[group.kind].shield)
+      }
+      const count = document.createElement('span')
+      count.textContent = `${group.count} ${enemyLabel(group.kind)}`
+      pip.append(icon, count)
+      previewEl.appendChild(pip)
+    }
+  }
+
+  for (const card of document.querySelectorAll<HTMLButtonElement>('.card')) {
+    const id = card.dataset.tower as TowerId
+    card.classList.toggle('on', placing === id)
+    card.classList.toggle('poor', match.gold < TOWERS[id].cost)
+  }
+
+  const tower = selectedTower()
+  if (tower) {
+    const def = TOWERS[tower.kind]
+    const stats = towerStats(match, tower)
+    const cost = upgradeCost(tower)
+    infoTitle.textContent = `${def.name}  ·  ${['I', 'II', 'III'][tower.tier]}`
+    if (tower.kind === 'press') infoStats.textContent = `${stats.gold} crumbs every ${stats.goldEvery}s`
+    else if (tower.kind === 'banner') infoStats.textContent = `+${Math.round(stats.buffDmg * 100)}% damage in the ring`
+    else {
+      const notes = [`${Math.round(stats.damage)} dmg`, `${stats.rate.toFixed(1)}/s`, `range ${Math.round(stats.range)}`]
+      if (!def.air) notes.push('ground only')
+      if (stats.splash > 0) notes.push('splash')
+      if (stats.slow > 0) notes.push('slows')
+      if (stats.pierce > 0) notes.push('punches armor')
+      infoStats.textContent = notes.join(' · ')
+    }
+    infoActions.classList.remove('hidden')
+    btnUp.textContent = cost == null ? 'Maxed' : `Upgrade ${cost}`
+    btnUp.disabled = cost == null || match.gold < cost
+    btnSell.textContent = `Sell +${sellRefund(tower)}`
+  } else if (placing) {
+    const def = TOWERS[placing]
+    infoTitle.textContent = def.name
+    infoStats.textContent = def.blurb
+    infoActions.classList.add('hidden')
+  } else if (match.level.index === 0 && match.phase === 'prep' && match.towers.length === 0) {
+    infoTitle.textContent = 'Stone pads only'
+    infoStats.textContent = 'Pick a tower below, then tap a pad on the grass.'
+    infoActions.classList.add('hidden')
+  } else if (match.level.index === 0 && match.phase === 'prep') {
+    infoTitle.textContent = 'Ready when you are'
+    infoStats.textContent = 'Call the wave. Calling later waves early pays a few extra crumbs.'
+    infoActions.classList.add('hidden')
+  } else if (arming) {
+    infoTitle.textContent = ABILITIES[arming].name
+    infoStats.textContent = ABILITIES[arming].blurb
+    infoActions.classList.add('hidden')
+  } else {
+    infoTitle.textContent = 'Hold the road'
+    infoStats.textContent = 'Select a tower to upgrade it, or call the next march.'
+    infoActions.classList.add('hidden')
+  }
+
+  const boss = bossAlive(match)
+  bossBar.classList.toggle('hidden', !boss)
+  if (boss) {
+    bossName.textContent = ENEMIES[boss.kind].name
+    const total = boss.maxHp + boss.maxShield
+    const left = Math.max(0, boss.hp) + Math.max(0, boss.shield)
+    bossFill.style.width = `${(left / total) * 100}%`
+  }
+
+  for (const button of document.querySelectorAll<HTMLButtonElement>('.ab')) {
+    const id = button.dataset.ab as AbilityId
+    const cd = match.cooldowns[id]
+    const max = ABILITIES[id].cooldown
+    const label = button.querySelector('i')
+    if (label instanceof HTMLElement) label.style.height = cd > 0 ? `${(cd / max) * 100}%` : '0%'
+    button.classList.toggle('armed', arming === id)
+    button.classList.toggle('cooling', cd > 0)
+    const small = button.querySelector('small')
+    if (small) {
+      if (id === 'drum' && match.drumLeft > 0) small.textContent = `${Math.ceil(match.drumLeft)}s`
+      else if (cd > 0) small.textContent = `${Math.ceil(cd)}s`
+      else small.textContent = id === 'bomb' ? 'Bomb' : id === 'glue' ? 'Pot' : 'Drum'
+    }
+  }
+
+  if (match.notice && match.time < match.noticeUntil) {
+    toastEl.textContent = match.notice
+    toastEl.classList.remove('hidden')
+  } else if (performance.now() > toastUntil) {
+    toastEl.classList.add('hidden')
+  }
+}
+
+function watchOutcome() {
+  if (!match || outcomeLock || screen !== 'play') return
+  if (match.phase !== 'won' && match.phase !== 'lost') return
+  outcomeLock = true
+  const won = match.phase === 'won'
+  const stars = starCount(match.lives, match.maxLives)
+  const index = match.level.index
+  if (won) saveWin(index, stars)
+  window.setTimeout(() => {
+    if (!match) return
+    if (won) playCutscene(match.level.post, () => showResult(true, stars, index))
+    else showResult(false, 0, index)
+  }, won ? 700 : 450)
+}
+
+mustButton('play').addEventListener('click', () => {
+  sfx.unlock()
+  if (!save.seenIntro) {
+    save.seenIntro = true
+    writeSave()
+    playCutscene('intro', showLevels)
+  } else showLevels()
+})
+mustButton('story').addEventListener('click', () => {
+  sfx.unlock()
+  playCutscene('intro', showTitle)
+})
+mustButton('how').addEventListener('click', () => openModal('How to play', howHtml()))
+mustButton('back-title').addEventListener('click', showTitle)
+mustButton('skip').addEventListener('click', (event) => {
+  event.stopPropagation()
+  afterCue()
+})
+must('cutscene').addEventListener('click', (event) => {
+  if ((event.target as HTMLElement).id === 'skip') return
+  advanceCue()
+})
+callBtn.addEventListener('click', () => {
+  if (!match) return
+  sfx.unlock()
+  callWave(match, false)
+})
+mustButton('pause').addEventListener('click', () => togglePause())
+mustButton('resume').addEventListener('click', () => togglePause(false))
+mustButton('speed').addEventListener('click', toggleSpeed)
+mustButton('mute').addEventListener('click', toggleMute)
+mustButton('gear').addEventListener('click', () => {
+  if (!paused) pausedByModal = true
+  paused = true
+  restartArmed = false
+  openModal('Settings', settingsHtml())
+  wireSettings()
+})
+mustButton('modal-close').addEventListener('click', closeModal)
+btnUp.addEventListener('click', () => {
+  if (!match || selected == null) return
+  const res = tryUpgrade(match, selected)
+  if (!res.ok && res.reason) toast(res.reason)
+})
+btnSell.addEventListener('click', () => {
+  if (!match || selected == null) return
+  trySell(match, selected)
+  selected = null
+})
+mustButton('result-retry').addEventListener('click', () => {
+  if (match) startLevel(match.level.id)
+})
+mustButton('result-map').addEventListener('click', showLevels)
+mustButton('result-next').addEventListener('click', () => {
+  if (!match) return
+  const next = getLevels()[match.level.index + 1]
+  if (next) beginLevel(next.id)
+})
+
+for (const button of document.querySelectorAll<HTMLButtonElement>('.ab')) {
+  button.addEventListener('click', () => {
+    if (!match || match.phase === 'prep') {
+      toast('Abilities wake up with the first wave.')
+      return
+    }
+    const id = button.dataset.ab as AbilityId
+    if (match.cooldowns[id] > 0) return
+    if (id === 'drum') {
+      const res = useAbility(match, 'drum')
+      if (!res.ok && res.reason) toast(res.reason)
+      arming = null
+      return
+    }
+    arming = arming === id ? null : id
+    placing = null
+    frame.classList.toggle('cross', arming != null)
+  })
+}
+
+canvas.addEventListener('pointerdown', (event) => {
+  if (screen !== 'play') return
+  onMap(worldPoint(event))
+})
+canvas.addEventListener('pointermove', (event) => {
+  hover = worldPoint(event)
+})
+canvas.addEventListener('pointerleave', () => {
+  hover = null
+})
+canvas.addEventListener('contextmenu', (event) => {
+  event.preventDefault()
+  placing = null
+  arming = null
+  frame.classList.remove('cross')
+})
+
+window.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    if (modalOpen) {
+      closeModal()
+      return
+    }
+    if (screen === 'cutscene') {
+      afterCue()
+      return
+    }
+    if (arming || placing) {
+      arming = null
+      placing = null
+      frame.classList.remove('cross')
+      return
+    }
+    if (screen === 'play') togglePause()
+    return
+  }
+  if (screen === 'cutscene' && (event.key === ' ' || event.key === 'Enter')) {
+    event.preventDefault()
+    advanceCue()
+    return
+  }
+  if (modalOpen) return
+  if (event.key === ' ' && screen === 'play') {
+    event.preventDefault()
+    togglePause()
+  } else if (event.key === 'Enter' && screen === 'play' && match) {
+    event.preventDefault()
+    callWave(match, false)
+  } else if (event.key.toLowerCase() === 'f' && screen === 'play') toggleSpeed()
+  else if (event.key.toLowerCase() === 'm') toggleMute()
+  else if (event.key.toLowerCase() === 'u' && match && selected != null) tryUpgrade(match, selected)
+  else if (/^[1-7]$/.test(event.key) && screen === 'play') {
+    const id = TOWER_ORDER[Number(event.key) - 1]
+    if (id) {
+      placing = id
+      selected = null
+      arming = null
+    }
+  }
+})
+
+frame.addEventListener('click', (event) => {
+  const target = event.target
+  if (target instanceof HTMLElement && target.closest('button')) sfx.ui()
+})
+
+let last = performance.now()
+let acc = 0
+let botStamp = -1
+
+function frameLoop(now: number) {
+  const dt = Math.min(0.05, (now - last) / 1000)
+  last = now
+  const time = now / 1000
+  let simDt = 0
+  if (screen === 'play' && match && !paused && !modalOpen && match.phase !== 'won' && match.phase !== 'lost') {
+    if (botOn) {
+      const stamp = Math.floor(match.time * 3)
+      if (stamp !== botStamp) {
+        botStamp = stamp
+        botAct(match, { abilities: true })
+      }
+    }
+    acc += dt * speed
+    let steps = 0
+    while (acc >= STEP && steps < 8) {
+      step(match, STEP)
+      acc -= STEP
+      steps++
+      simDt += STEP
+    }
+  } else {
+    acc = 0
+  }
+
+  if (screen === 'title') renderTitle(ctx, time)
+  else if (screen === 'levels') renderBackdrop(ctx, 'meadow', time)
+  else if (screen === 'cutscene') {
+    const cue = currentCue()
+    if (cue) {
+      const full = cue.text.length
+      shown = Math.min(full, (now - cueFrom) / 16)
+      paintCue()
+      renderScene(ctx, cue.scene, time, cue)
+    }
+  } else if (screen === 'play' && match) {
+    renderPlay(ctx, { match, hover, placing, selected, arming, paused, time, simDt })
+  } else if (screen === 'result') {
+    if (resultWin) renderBackdrop(ctx, 'dawn', time)
+    else if (match) renderPlay(ctx, { match, hover: null, placing: null, selected: null, arming: null, paused: true, time, simDt: 0 })
+  }
+
+  if (match && screen === 'play') {
+    for (const event of match.events) {
+      if (event.t === 'wave') showBanner(event.boss ?? `Wave ${event.n}`, Boolean(event.boss))
+    }
+    sfx.consume(match.events)
+    match.events.length = 0
+    updateHud()
+    watchOutcome()
+  }
+  requestAnimationFrame(frameLoop)
+}
+
+buildCards()
+fitCanvas()
+window.addEventListener('resize', fitCanvas)
+mustButton('mute').textContent = sfx.muted ? '✕' : '♪'
+mustButton('mute').setAttribute('aria-pressed', sfx.muted ? 'true' : 'false')
+const jump = params.get('level')
+if (jump && getLevels().some((level) => level.id === jump)) beginLevel(jump)
+else setScreen('title')
+requestAnimationFrame(frameLoop)
