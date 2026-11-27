@@ -63,14 +63,74 @@ function bake(match: Match): HTMLCanvasElement {
   return canvas
 }
 
+interface Aim {
+  shown: number
+  last: number
+  still: number
+  kick: number
+}
+
+const aimState = new Map<number, Aim>()
+const puffAt = new Map<number, number>()
+const bankOf = new Map<number, number>()
+let aimLevel = ''
+
+function bindActors(levelId: string) {
+  if (aimLevel === levelId) return
+  aimLevel = levelId
+  aimState.clear()
+  puffAt.clear()
+  bankOf.clear()
+}
+
+function wrapAngle(d: number) {
+  while (d > Math.PI) d -= Math.PI * 2
+  while (d < -Math.PI) d += Math.PI * 2
+  return d
+}
+
+function stepAim(id: number, target: number, dt: number, time: number): Aim {
+  let state = aimState.get(id)
+  if (!state) {
+    state = { shown: target, last: target, still: 0, kick: 0 }
+    aimState.set(id, state)
+  }
+  if (Math.abs(wrapAngle(target - state.last)) > 0.03) state.still = 0
+  else state.still += dt
+  state.last = target
+  const goal = state.still > 0.4 ? target + Math.sin(time * 0.65 + id) * 0.42 : target
+  const delta = wrapAngle(goal - state.shown)
+  const step = Math.max(-2.6 * dt, Math.min(2.6 * dt, delta))
+  state.shown += step
+  state.kick = Math.max(0, state.kick - dt)
+  return state
+}
+
+const pendingKicks: { x: number; y: number }[] = []
+
 function spawnBits(match: Match) {
   for (const event of match.events) {
     if (event.t === 'shoot') {
+      pendingKicks.push({ x: event.x, y: event.y })
       const ox = Math.cos(event.angle)
       const oy = Math.sin(event.angle)
-      bits.push({ kind: 'spark', x: event.x + ox * 28, y: event.y + oy * 28, vx: ox * 30, vy: oy * 30, life: 0.08, max: 0.08, color: '#fff1c4' })
+      const tipX = event.x + ox * 34
+      const tipY = event.y - 28 + oy * 12
       if (event.kind === 'gatling') {
-        bits.push({ kind: 'spark', x: event.x, y: event.y, vx: Math.cos(event.angle + 1.6) * 40, vy: 30, life: 0.35, max: 0.35, color: '#e0b15a' })
+        bits.push({ kind: 'line', x: tipX, y: tipY, x2: tipX + ox * 16, y2: tipY + oy * 8, vx: 0, vy: 0, life: 0.05, max: 0.05, color: '#ffe080' })
+      } else if (event.kind === 'frost') {
+        bits.push({ kind: 'ring', x: tipX, y: tipY, vx: 0, vy: 0, life: 0.12, max: 0.12, color: '#d8f6ff', r: 10 })
+      } else if (event.kind === 'sniper') {
+        bits.push({ kind: 'line', x: tipX, y: tipY, x2: tipX + ox * 40, y2: tipY + oy * 16, vx: 0, vy: 0, life: 0.06, max: 0.06, color: '#fffaf0' })
+      } else if (event.kind === 'flak') {
+        for (let i = 0; i < 3; i++) {
+          bits.push({ kind: 'spark', x: tipX, y: tipY, vx: ox * 40 + (i - 1) * 20, vy: oy * 20 - 10, life: 0.1, max: 0.1, color: '#ffe7a0' })
+        }
+      } else if (event.kind === 'sam' || event.kind === 'mortar') {
+        bits.push({ kind: 'spark', x: tipX, y: tipY, vx: -ox * 12, vy: -18, life: 0.28, max: 0.28, color: 'rgba(90,90,90,0.7)' })
+        bits.push({ kind: 'spark', x: tipX, y: tipY, vx: ox * 20, vy: oy * 10, life: 0.1, max: 0.1, color: '#ffb15a' })
+      } else if (event.kind !== 'press' && event.kind !== 'banner') {
+        bits.push({ kind: 'spark', x: tipX, y: tipY, vx: ox * 20, vy: oy * 8, life: 0.08, max: 0.08, color: '#fff6d0' })
       }
     } else if (event.t === 'hit') {
       const n = event.splash > 20 ? 8 : 3
@@ -85,8 +145,15 @@ function spawnBits(match: Match) {
       }
     } else if (event.t === 'tracer') {
       bits.push({ kind: 'line', x: event.x1, y: event.y1, x2: event.x2, y2: event.y2, vx: 0, vy: 0, life: 0.12, max: 0.12, color: '#fff6d8' })
-    } else if (event.t === 'kill' && event.gold >= 8) {
-      bits.push({ kind: 'text', x: event.x, y: event.y - 10, vx: 0, vy: -28, life: 0.7, max: 0.7, text: `+${event.gold}`, color: '#ffe08a' })
+    } else if (event.t === 'kill') {
+      bits.push({ kind: 'ring', x: event.x, y: event.y, vx: 0, vy: 0, life: 0.32, max: 0.32, color: '#ffb15a', r: 26 })
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2
+        bits.push({ kind: 'spark', x: event.x, y: event.y, vx: Math.cos(a) * 70, vy: Math.sin(a) * 70 - 20, life: 0.35, max: 0.35, color: i % 2 ? '#fff1c4' : '#e07030' })
+      }
+      scorches.push({ x: event.x, y: event.y, r: 18, life: 4.5, max: 4.5, frost: false })
+      if (scorches.length > 24) scorches.shift()
+      if (event.gold >= 8) bits.push({ kind: 'text', x: event.x, y: event.y - 10, vx: 0, vy: -28, life: 0.7, max: 0.7, text: `+${event.gold}`, color: '#ffe08a' })
     } else if (event.t === 'coin') {
       bits.push({ kind: 'text', x: event.x, y: event.y, vx: 0, vy: -24, life: 0.8, max: 0.8, text: `+${event.amount}`, color: '#ffe08a' })
     } else if (event.t === 'leak') {
@@ -272,6 +339,7 @@ export interface PlayView {
 
 export function renderPlay(ctx: Ctx, view: PlayView) {
   const { match } = view
+  bindActors(match.level.id === 'skirmish' ? match.level.name : match.level.id)
   spawnBits(match)
   tickBits(view.paused ? 0 : view.simDt)
   const frame = contentFrame(ctx, match)
@@ -393,44 +461,90 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
   for (const enemy of match.enemies) {
     const name = unitSprite[enemy.kind] ?? 'scout'
     const boss = enemy.kind.startsWith('boss')
-    const h = boss ? 96 : enemy.flying ? 58 : 52
-    const bob = Math.sin(view.time * (enemy.flying ? 5 : 8) + enemy.id) * (enemy.flying ? 4 : 0)
-    const lift = enemy.flying ? 22 + bob : 0
+    const phone = frame.viewH <= 560 ? 1.15 : 1
+    const h = (boss ? 96 : enemy.flying ? 58 : 52) * phone
+    const mech = name === 'walker' || name === 'heavy' || name === 'boss1' || name === 'boss2'
+    const wobble = Math.sin(view.time * (mech ? 7 : 12) + enemy.id)
+    const bob = enemy.flying ? wobble * 3.5 : wobble * (mech ? 2 : 1.5)
+    const lift = enemy.flying ? 26 + bob : -bob
     const flip = Math.cos(enemy.angle) > 0
+    const prev = bankOf.get(enemy.id) ?? enemy.angle
+    const bank = Math.max(-0.4, Math.min(0.4, wrapAngle(enemy.angle - prev) * 6))
+    bankOf.set(enemy.id, enemy.angle)
     stamps.push({
       y: enemy.y,
       draw: () => {
         if (enemy.flying) {
           const nx = Math.cos(enemy.angle + Math.PI / 2)
           const ny = Math.sin(enemy.angle + Math.PI / 2)
-          ctx.fillStyle = 'rgba(40, 30, 16, 0.28)'
+          ctx.fillStyle = 'rgba(40, 30, 16, 0.16)'
           ctx.beginPath()
-          ctx.ellipse(enemy.x - nx * enemy.lane, enemy.y - ny * enemy.lane + 8, 16, 6, 0, 0, Math.PI * 2)
+          ctx.ellipse(enemy.x - nx * enemy.lane + 8, enemy.y - ny * enemy.lane + 12, 12, 4.5, 0, 0, Math.PI * 2)
           ctx.fill()
         }
-        drawSprite(ctx, name, enemy.x, enemy.y - lift, h, flip)
+        ctx.save()
+        ctx.translate(enemy.x, enemy.y - lift)
+        if (mech) ctx.rotate(wobble * 0.1)
+        if (enemy.flying) ctx.rotate(bank)
+        if (!enemy.flying) {
+          ctx.fillStyle = 'rgba(50, 36, 16, 0.28)'
+          ctx.beginPath()
+          ctx.ellipse(4, 3, h * 0.28, 5, 0, 0, Math.PI * 2)
+          ctx.fill()
+        }
+        ctx.scale(enemy.flying ? 1 - Math.abs(bank) * 0.25 : 1, 1 + wobble * (mech ? 0.04 : 0.02))
+        drawSprite(ctx, name, 0, 0, h, flip, true)
+        ctx.restore()
         if (name === 'gyro' || name === 'jet') {
           ctx.save()
-          ctx.translate(enemy.x, enemy.y - lift - h * 0.72)
-          ctx.rotate(view.time * 18)
-          ctx.strokeStyle = 'rgba(40,40,40,0.55)'
-          ctx.lineWidth = 3
+          ctx.translate(enemy.x, enemy.y - lift - h * 0.78)
+          ctx.scale(1, 0.32)
+          ctx.rotate(view.time * 20)
+          ctx.fillStyle = 'rgba(20,20,20,0.28)'
           ctx.beginPath()
-          ctx.moveTo(-22, 0)
-          ctx.lineTo(22, 0)
-          ctx.stroke()
+          ctx.arc(0, 0, h * 0.42, 0, Math.PI * 2)
+          ctx.fill()
           ctx.restore()
         }
         if (name === 'flyer' || name === 'bomber') {
-          const nose = flip ? h * 0.42 : -h * 0.42
+          const nose = flip ? h * 0.46 : -h * 0.46
           ctx.save()
-          ctx.translate(enemy.x + nose, enemy.y - lift - h * 0.45)
-          ctx.rotate(view.time * 24)
-          ctx.strokeStyle = 'rgba(30,30,30,0.7)'
+          ctx.translate(enemy.x + nose, enemy.y - lift - h * 0.42)
+          ctx.rotate(view.time * 28)
+          ctx.globalAlpha = 0.65
+          ctx.strokeStyle = '#2a241c'
+          ctx.lineWidth = 2
           ctx.beginPath()
-          ctx.moveTo(-8, 0)
-          ctx.lineTo(8, 0)
+          ctx.moveTo(-9, 0)
+          ctx.lineTo(9, 0)
+          ctx.moveTo(0, -9)
+          ctx.lineTo(0, 9)
           ctx.stroke()
+          ctx.restore()
+        }
+        if (view.time - (puffAt.get(enemy.id) ?? -1) > (enemy.flying ? 0.45 : 0.28) && bits.length < 150) {
+          puffAt.set(enemy.id, view.time)
+          const back = -Math.cos(enemy.angle)
+          const by = -Math.sin(enemy.angle)
+          const hurt = enemy.hp < enemy.maxHp * 0.3
+          bits.push({
+            kind: 'spark',
+            x: enemy.x + back * 16,
+            y: enemy.y - (enemy.flying ? lift : 8),
+            vx: back * 14,
+            vy: -10,
+            life: hurt ? 0.5 : 0.28,
+            max: hurt ? 0.5 : 0.28,
+            color: hurt ? 'rgba(70,70,70,0.65)' : 'rgba(150,120,80,0.45)',
+          })
+        }
+        if (enemy.hitFlash > 0.06) {
+          ctx.save()
+          ctx.globalCompositeOperation = 'lighter'
+          ctx.fillStyle = `rgba(255,255,255,${Math.min(0.85, enemy.hitFlash * 6)})`
+          ctx.beginPath()
+          ctx.ellipse(enemy.x, enemy.y - lift - h * 0.45, h * 0.28, h * 0.32, 0, 0, Math.PI * 2)
+          ctx.fill()
           ctx.restore()
         }
         if (enemy.hp < enemy.maxHp || enemy.shield < enemy.maxShield) {
@@ -444,11 +558,29 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
       },
     })
   }
+  const phone = frame.viewH <= 560 ? 1.15 : 1
+  for (const kick of pendingKicks) {
+    let best: Aim | null = null
+    let bestD = 36 * 36
+    for (const tower of match.towers) {
+      const d = (tower.x - kick.x) ** 2 + (tower.y - kick.y) ** 2
+      if (d < bestD) {
+        bestD = d
+        best = stepAim(tower.id, tower.angle, 0, view.time)
+      }
+    }
+    if (best) best.kick = 0.12
+  }
+  pendingKicks.length = 0
   for (const tower of match.towers) {
+    const aim = stepAim(tower.id, tower.angle, view.simDt || 0, view.time)
     stamps.push({
       y: tower.y,
       draw: () => {
-        const h = 74
+        const h = 74 * phone
+        const kick = (aim.kick / 0.12) * 4
+        const ox = -Math.cos(aim.shown) * kick
+        const oy = -Math.sin(aim.shown) * kick * 0.35
         if (tower.tier > 0) {
           ctx.fillStyle = tower.tier === 2 ? 'rgba(240, 200, 80, 0.45)' : 'rgba(120, 190, 255, 0.35)'
           ctx.beginPath()
@@ -462,19 +594,34 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
           ctx.ellipse(tower.x, tower.y, 26, 10, 0, 0, Math.PI * 2)
           ctx.stroke()
         }
-        drawSprite(ctx, tower.kind, tower.x, tower.y, h, false)
+        const flip = Math.cos(aim.shown) < 0
+        drawSprite(ctx, tower.kind, tower.x + ox, tower.y + oy, h, flip)
+        if (tower.kind !== 'press' && tower.kind !== 'banner' && tower.kind !== 'frost') {
+          ctx.save()
+          ctx.translate(tower.x + ox, tower.y - h * 0.48 + oy)
+          ctx.rotate(aim.shown)
+          ctx.fillStyle = tower.kind === 'gatling' ? '#2a241c' : tower.kind === 'flak' ? '#3a4034' : '#4a3a2c'
+          const barrels = tower.kind === 'flak' ? 2 : tower.kind === 'gatling' ? 3 : 1
+          for (let i = 0; i < barrels; i++) {
+            ctx.fillRect(4, (i - (barrels - 1) / 2) * 3.2 - 1.4, 16 + tower.tier * 2, 2.6)
+          }
+          ctx.restore()
+        }
+        if (aim.kick > 0.02 && tower.kind !== 'press' && tower.kind !== 'banner') {
+          const tipX = tower.x + Math.cos(aim.shown) * (30 + tower.tier * 2)
+          const tipY = tower.y - h * 0.48 + Math.sin(aim.shown) * 8
+          ctx.save()
+          ctx.globalCompositeOperation = 'lighter'
+          ctx.fillStyle = tower.kind === 'frost' ? '#c8f4ff' : tower.kind === 'sniper' ? '#fffaf0' : '#ffe9a0'
+          ctx.beginPath()
+          ctx.arc(tipX, tipY, tower.kind === 'gatling' ? 3 : 6, 0, Math.PI * 2)
+          ctx.fill()
+          ctx.restore()
+        }
         for (let i = 0; i <= tower.tier; i++) {
           ctx.fillStyle = '#f0d36a'
           ctx.beginPath()
           ctx.arc(tower.x - 8 + i * 8, tower.y - h - 4, 2.4, 0, Math.PI * 2)
-          ctx.fill()
-        }
-        const rate = TOWERS[tower.kind].tiers[tower.tier].rate
-        const recoil = rate > 0 ? Math.min(1, tower.cooldown * rate) : 0
-        if (recoil > 0.45 && tower.kind !== 'press' && tower.kind !== 'banner') {
-          ctx.fillStyle = tower.kind === 'frost' ? '#bff4ff' : '#ffe7a0'
-          ctx.beginPath()
-          ctx.arc(tower.x + Math.cos(tower.angle) * 30, tower.y - h * 0.55 + Math.sin(tower.angle) * 10, 5, 0, Math.PI * 2)
           ctx.fill()
         }
       },

@@ -307,6 +307,17 @@ export function paintField(ctx: CanvasRenderingContext2D, match: Match) {
       : 'rgba(60, 120, 30, 0.12)'
     ctx.fillRect(0, 0, WORLD.w, WORLD.h)
   } else paintGrass(ctx, match.level.biome, match.level.id, seed)
+  ctx.save()
+  for (let i = 0; i < 22; i++) {
+    const x = rand() * WORLD.w
+    const y = rand() * WORLD.h
+    ctx.globalAlpha = 0.14 + rand() * 0.12
+    ctx.fillStyle = rand() > 0.5 ? '#6aaa44' : '#3d782c'
+    ctx.beginPath()
+    ctx.ellipse(x, y, 40 + rand() * 90, 22 + rand() * 40, rand() * 3, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  ctx.restore()
 
   if (biome === 'night') {
     const moon = ctx.createRadialGradient(150, 80, 8, 150, 80, 280)
@@ -354,27 +365,21 @@ export function paintField(ctx: CanvasRenderingContext2D, match: Match) {
   }
 
   const path = match.level.path
-  ctx.strokeStyle = 'rgba(70, 42, 18, 0.45)'
-  ctx.lineWidth = 2.2
-  ctx.setLineDash([])
-  ctx.beginPath()
-  for (let d = 0; d < path.total; d += 10) {
+  ctx.strokeStyle = 'rgba(90, 60, 30, 0.22)'
+  ctx.lineWidth = 1.3
+  for (let d = 14; d < path.total; d += 42) {
     const p = pointAt(path, d)
-    const x = p.x + Math.cos(p.angle + Math.PI / 2) * 8
-    const y = p.y + Math.sin(p.angle + Math.PI / 2) * 8
-    if (d === 0) ctx.moveTo(x, y)
-    else ctx.lineTo(x, y)
+    const q = pointAt(path, Math.min(path.total, d + 9))
+    const nx = Math.cos(p.angle + Math.PI / 2)
+    const ny = Math.sin(p.angle + Math.PI / 2)
+    for (const side of [-1, 1]) {
+      const off = side * (2.5 + (d % 7) * 0.15)
+      ctx.beginPath()
+      ctx.moveTo(p.x + nx * off, p.y + ny * off)
+      ctx.lineTo(q.x + nx * off, q.y + ny * off)
+      ctx.stroke()
+    }
   }
-  ctx.stroke()
-  ctx.beginPath()
-  for (let d = 0; d < path.total; d += 10) {
-    const p = pointAt(path, d)
-    const x = p.x - Math.cos(p.angle + Math.PI / 2) * 8
-    const y = p.y - Math.sin(p.angle + Math.PI / 2) * 8
-    if (d === 0) ctx.moveTo(x, y)
-    else ctx.lineTo(x, y)
-  }
-  ctx.stroke()
 
   if (match.level.biome === 'creek') {
     for (let d = 0; d < path.total; d += 14) {
@@ -523,9 +528,9 @@ export function fieldProps(match: Match): FieldProp[] {
     : biome === 'barley' ? ['hay-a', 'hay-b', 'tree-m', 'tree-s', 'crate-b', 'bush']
     : ['tree-l', 'tree-m', 'tree-s', 'bush', 'pine-b', 'rocks', 'crate-a']
   const spots = [
-    [80, 70], [170, 110], [1080, 80], [1180, 190],
-    [90, 610], [210, 650], [1040, 640], [620, 50],
-    [70, 360], [1200, 470],
+    [70, 60], [160, 90], [260, 50], [980, 60], [1100, 70], [1200, 160],
+    [60, 300], [40, 480], [80, 620], [200, 660], [1000, 650], [1160, 560],
+    [1220, 400], [640, 36], [640, 690],
   ]
   const props: FieldProp[] = []
   const far = (x: number, y: number) => {
@@ -535,7 +540,7 @@ export function fieldProps(match: Match): FieldProp[] {
     return x > 20 && y > 20 && x < WORLD.w - 20 && y < WORLD.h - 20
   }
   for (const [sx, sy] of spots) {
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 4; i++) {
       const x = (sx ?? 0) + (rand() - 0.5) * 70
       const y = (sy ?? 0) + (rand() - 0.5) * 50
       if (!far(x, y)) continue

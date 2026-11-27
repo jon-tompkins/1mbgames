@@ -42,16 +42,19 @@ export function drawSprite(
   y: number,
   height: number,
   flip = false,
+  bodyOnly = false,
 ): number {
   const f = SPRITE_FRAMES[name]
   const w = (f.w / f.h) * height
   if (!spritesLoaded()) return w
   ctx.save()
   ctx.translate(x, y)
-  ctx.fillStyle = 'rgba(50, 36, 16, 0.3)'
-  ctx.beginPath()
-  ctx.ellipse(5, 3, Math.max(10, w * 0.32), Math.max(4, height * 0.07), 0, 0, Math.PI * 2)
-  ctx.fill()
+  if (!bodyOnly) {
+    ctx.fillStyle = 'rgba(50, 36, 16, 0.3)'
+    ctx.beginPath()
+    ctx.ellipse(5, 3, Math.max(10, w * 0.32), Math.max(4, height * 0.07), 0, 0, Math.PI * 2)
+    ctx.fill()
+  }
   if (flip) ctx.scale(-1, 1)
   ctx.drawImage(img, f.x, f.y, f.w, f.h, -w / 2, -height, w, height)
   ctx.restore()
