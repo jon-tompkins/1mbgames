@@ -17,7 +17,8 @@ import {
   waveGroups,
 } from './game/content'
 import { makeSkirmish } from './game/skirmish'
-import { drawCatUnit, drawTower } from './game/draw'
+import { drawCatUnit } from './game/draw'
+import { spriteIcon, spritesReady } from './game/sprites'
 import {
   STEP,
   bossAlive,
@@ -426,7 +427,14 @@ function paintArmory() {
     const block = document.createElement('div')
     block.className = 'armory-block'
     const perk = perkRow(item.id)
-    block.innerHTML = `<h3>${TOWERS[item.id].name} <em>${targetClass(item.id)}</em></h3>`
+    const icon = document.createElement('canvas')
+    icon.width = 72
+    icon.height = 56
+    spriteIcon(icon, item.id)
+    block.append(icon)
+    const title = document.createElement('h3')
+    title.innerHTML = `${TOWERS[item.id].name} <em>${targetClass(item.id)}</em>`
+    block.append(title)
     for (const stat of ['dmg', 'range', 'rate', 'special'] as StatKey[]) {
       const level = perk[stat]
       const cost = nextCost(level)
@@ -862,10 +870,7 @@ function buildCards() {
     icon.width = 120
     icon.height = 72
     const ictx = icon.getContext('2d')
-    if (ictx) {
-      ictx.translate(60, 40)
-      drawTower(ictx, id, 0, id === 'mortar' ? -0.4 : 0.2, 0)
-    }
+    if (ictx) spriteIcon(icon, id)
     const name = document.createElement('div')
     name.className = 'nm'
     name.innerHTML = `<span class="full">${def.name}</span><span class="short">${item.short}</span>`
@@ -1447,6 +1452,7 @@ document.addEventListener('gesturestart', (event) => {
 })
 
 buildCards()
+void spritesReady.then(() => buildCards())
 layout()
 fitCanvas()
 syncFullscreen()

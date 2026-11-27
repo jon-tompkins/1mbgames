@@ -1,8 +1,10 @@
 import { ENEMIES, TOWERS } from './content'
-import { drawActor, drawCatUnit, drawCheeseDoor, drawPad, drawTower, drawWarFlag, paintScene } from './draw'
+import { drawActor, drawCheeseDoor, drawPad, drawWarFlag, paintScene } from './draw'
 import { bossAlive, towerStats } from './engine'
 import { pointAt, WORLD, type Vec } from './geom'
-import { fieldBase, paintField, paintGrassCover } from './terrain'
+import { drawSprite, spritesLoaded, terrainPattern } from './sprites'
+import { fieldBase, fieldProps, paintField, paintGrassCover } from './terrain'
+import type { SpriteName } from './sprite-frames'
 import type { AbilityId, Cue, EnemyId, Match, SceneId, TowerId } from './types'
 
 type Ctx = CanvasRenderingContext2D
@@ -34,7 +36,16 @@ function riverAt(x: number): [number, number] {
 }
 
 function bake(match: Match): HTMLCanvasElement {
-  const key = match.level.id === 'skirmish' ? match.level.name : match.level.id
+  const key = (spritesLoaded() ? 's:' : 'p:') + (match.level.id === 'skirmish' ? match.level.name : match.level.id)
+  if (!spritesLoaded()) {
+    const fresh = document.createElement('canvas')
+    fresh.width = WORLD.w
+    fresh.height = WORLD.h
+    const g = fresh.getContext('2d')
+    if (!g) return fresh
+    paintField(g, match)
+    return fresh
+  }
   if (match.level.id === 'skirmish') {
     for (const old of baked.keys()) {
       if (old.startsWith('Skirmish') && old !== key) baked.delete(old)
@@ -272,7 +283,11 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
   const field = fieldBase(match.level.biome, match.level.id)
   ctx.fillStyle = field
   ctx.fillRect(-20, -20, frame.viewW + 40, frame.viewH + 40)
-  paintGrassCover(ctx, frame.viewW, frame.viewH, match.level.biome, match.level.id)
+  const cover = terrainPattern('tex-grass')
+  if (cover) {
+    ctx.fillStyle = cover
+    ctx.fillRect(-20, -20, frame.viewW + 40, frame.viewH + 40)
+  } else paintGrassCover(ctx, frame.viewW, frame.viewH, match.level.biome, match.level.id)
   ctx.setTransform(
     frame.dpr * frame.scale,
     0,
@@ -281,19 +296,7 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
     frame.dpr * (frame.ox + jx),
     frame.dpr * (frame.oy + jy),
   )
-  const map = bake(match)
-  ctx.drawImage(map, 0, 0)
-  ctx.save()
-  ctx.setTransform(frame.dpr, 0, 0, frame.dpr, frame.dpr * jx, frame.dpr * jy)
-  const left = frame.ox
-  const top = frame.oy
-  const dw = WORLD.w * frame.scale
-  const dh = WORLD.h * frame.scale
-  if (left > 1) ctx.drawImage(map, 0, 0, 40, WORLD.h, 0, Math.min(top, 0), left + 2, Math.max(dh, frame.viewH))
-  if (left + dw < frame.viewW - 1) ctx.drawImage(map, WORLD.w - 40, 0, 40, WORLD.h, left + dw - 2, Math.min(top, 0), frame.viewW - left - dw + 4, Math.max(dh, frame.viewH))
-  if (top > 1) ctx.drawImage(map, 0, 0, WORLD.w, 40, Math.min(left, 0), 0, Math.max(dw, frame.viewW), top + 2)
-  if (top + dh < frame.viewH - 1) ctx.drawImage(map, 0, WORLD.h - 40, WORLD.w, 40, Math.min(left, 0), top + dh - 2, Math.max(dw, frame.viewW), frame.viewH - top - dh + 4)
-  ctx.restore()
+  ctx.drawImage(bake(match), 0, 0)
   ctx.save()
   ctx.globalAlpha = 0.14
   ctx.fillStyle = '#f4f7fb'
@@ -373,41 +376,128 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
     ctx.setLineDash([])
   }
 
-  const ordered = [...match.enemies].sort((a, b) => a.y - b.y)
-  for (const enemy of ordered) {
-    const bob = Math.sin(view.time * (enemy.flying ? 6 : 10) + enemy.id) * (enemy.flying ? 3 : 1.3)
-    if (enemy.flying && enemy.lane !== 0) {
-      const nx = Math.cos(enemy.angle + Math.PI / 2)
-      const ny = Math.sin(enemy.angle + Math.PI / 2)
-      ctx.fillStyle = 'rgba(0,0,0,0.22)'
-      ctx.beginPath()
-      ctx.ellipse(enemy.x - nx * enemy.lane, enemy.y - ny * enemy.lane + 6, enemy.radius * 0.9, 5, enemy.angle, 0, Math.PI * 2)
-      ctx.fill()
-    } else {
-      ctx.fillStyle = 'rgba(0,0,0,0.16)'
-      ctx.beginPath()
-      ctx.ellipse(enemy.x + 3, enemy.y + 8, enemy.radius * 0.7, 4, 0, 0, Math.PI * 2)
-      ctx.fill()
-    }
-    ctx.save()
-    ctx.translate(enemy.x, enemy.y + bob)
-    ctx.rotate(enemy.angle)
-    if (!enemy.kind.startsWith('boss')) ctx.scale(1.65, 1.65)
-    drawCatUnit(ctx, enemy.kind, view.time + enemy.id, enemy.hitFlash, enemy.shield, enemy.maxShield)
-    ctx.restore()
-    if (enemy.hp < enemy.maxHp || enemy.shield < enemy.maxShield) {
-      const w = enemy.kind.startsWith('boss') ? 36 : 22
-      const y = enemy.y - enemy.radius - 10
-      ctx.fillStyle = 'rgba(0,0,0,0.45)'
-      ctx.fillRect(enemy.x - w / 2, y, w, 4)
-      ctx.fillStyle = '#ff5d6c'
-      ctx.fillRect(enemy.x - w / 2, y, w * Math.max(0, enemy.hp / enemy.maxHp), 4)
-      if (enemy.maxShield > 0) {
-        ctx.fillStyle = '#8fd4ff'
-        ctx.fillRect(enemy.x - w / 2, y - 3, w * Math.max(0, enemy.shield / enemy.maxShield), 2)
-      }
-    }
+  const unitSprite: Record<string, SpriteName> = {
+    scout: 'scout', runner: 'scout', swarm: 'scout', armor: 'armor', healer: 'healer',
+    shield: 'shield', walker: 'walker', heavy: 'heavy', flyer: 'flyer', jet: 'jet',
+    bomber: 'bomber', gyro: 'gyro', balloon: 'balloon', boss1: 'boss1', boss2: 'boss2',
+    boss3: 'boss3', boss4: 'heavy', boss5: 'boss1',
   }
+  type Stamp = { y: number; draw: () => void }
+  const stamps: Stamp[] = []
+  for (const prop of fieldProps(match)) {
+    stamps.push({
+      y: prop.y,
+      draw: () => drawSprite(ctx, prop.name, prop.x, prop.y, prop.h, false),
+    })
+  }
+  for (const enemy of match.enemies) {
+    const name = unitSprite[enemy.kind] ?? 'scout'
+    const boss = enemy.kind.startsWith('boss')
+    const h = boss ? 96 : enemy.flying ? 58 : 52
+    const bob = Math.sin(view.time * (enemy.flying ? 5 : 8) + enemy.id) * (enemy.flying ? 4 : 0)
+    const lift = enemy.flying ? 22 + bob : 0
+    const flip = Math.cos(enemy.angle) > 0
+    stamps.push({
+      y: enemy.y,
+      draw: () => {
+        if (enemy.flying) {
+          const nx = Math.cos(enemy.angle + Math.PI / 2)
+          const ny = Math.sin(enemy.angle + Math.PI / 2)
+          ctx.fillStyle = 'rgba(40, 30, 16, 0.28)'
+          ctx.beginPath()
+          ctx.ellipse(enemy.x - nx * enemy.lane, enemy.y - ny * enemy.lane + 8, 16, 6, 0, 0, Math.PI * 2)
+          ctx.fill()
+        }
+        drawSprite(ctx, name, enemy.x, enemy.y - lift, h, flip)
+        if (name === 'gyro' || name === 'jet') {
+          ctx.save()
+          ctx.translate(enemy.x, enemy.y - lift - h * 0.72)
+          ctx.rotate(view.time * 18)
+          ctx.strokeStyle = 'rgba(40,40,40,0.55)'
+          ctx.lineWidth = 3
+          ctx.beginPath()
+          ctx.moveTo(-22, 0)
+          ctx.lineTo(22, 0)
+          ctx.stroke()
+          ctx.restore()
+        }
+        if (name === 'flyer' || name === 'bomber') {
+          const nose = flip ? h * 0.42 : -h * 0.42
+          ctx.save()
+          ctx.translate(enemy.x + nose, enemy.y - lift - h * 0.45)
+          ctx.rotate(view.time * 24)
+          ctx.strokeStyle = 'rgba(30,30,30,0.7)'
+          ctx.beginPath()
+          ctx.moveTo(-8, 0)
+          ctx.lineTo(8, 0)
+          ctx.stroke()
+          ctx.restore()
+        }
+        if (enemy.hp < enemy.maxHp || enemy.shield < enemy.maxShield) {
+          const bw = boss ? 36 : 24
+          const by = enemy.y - lift - h - 6
+          ctx.fillStyle = 'rgba(0,0,0,0.45)'
+          ctx.fillRect(enemy.x - bw / 2, by, bw, 4)
+          ctx.fillStyle = '#e23b4a'
+          ctx.fillRect(enemy.x - bw / 2, by, bw * Math.max(0, enemy.hp / enemy.maxHp), 4)
+        }
+      },
+    })
+  }
+  for (const tower of match.towers) {
+    stamps.push({
+      y: tower.y,
+      draw: () => {
+        const h = 74
+        if (tower.tier > 0) {
+          ctx.fillStyle = tower.tier === 2 ? 'rgba(240, 200, 80, 0.45)' : 'rgba(120, 190, 255, 0.35)'
+          ctx.beginPath()
+          ctx.ellipse(tower.x, tower.y + 2, 22, 8, 0, 0, Math.PI * 2)
+          ctx.fill()
+        }
+        if (view.selected === tower.id) {
+          ctx.strokeStyle = '#ffe7a8'
+          ctx.lineWidth = 2
+          ctx.beginPath()
+          ctx.ellipse(tower.x, tower.y, 26, 10, 0, 0, Math.PI * 2)
+          ctx.stroke()
+        }
+        drawSprite(ctx, tower.kind, tower.x, tower.y, h, false)
+        for (let i = 0; i <= tower.tier; i++) {
+          ctx.fillStyle = '#f0d36a'
+          ctx.beginPath()
+          ctx.arc(tower.x - 8 + i * 8, tower.y - h - 4, 2.4, 0, Math.PI * 2)
+          ctx.fill()
+        }
+        const rate = TOWERS[tower.kind].tiers[tower.tier].rate
+        const recoil = rate > 0 ? Math.min(1, tower.cooldown * rate) : 0
+        if (recoil > 0.45 && tower.kind !== 'press' && tower.kind !== 'banner') {
+          ctx.fillStyle = tower.kind === 'frost' ? '#bff4ff' : '#ffe7a0'
+          ctx.beginPath()
+          ctx.arc(tower.x + Math.cos(tower.angle) * 30, tower.y - h * 0.55 + Math.sin(tower.angle) * 10, 5, 0, Math.PI * 2)
+          ctx.fill()
+        }
+      },
+    })
+  }
+  if (view.placing && view.hover) {
+    const slotIndex = nearestSlotIndex(match, view.hover)
+    const slot = slotIndex == null ? null : match.level.slots[slotIndex]
+    const at = slot ?? view.hover
+    stamps.push({
+      y: at.y,
+      draw: () => {
+        ctx.save()
+        ctx.globalAlpha = 0.6
+        drawSprite(ctx, view.placing!, at.x, at.y, 74, false)
+        ctx.restore()
+      },
+    })
+  }
+  stamps.sort((a, b) => a.y - b.y)
+  for (const stamp of stamps) stamp.draw()
+  const ordered: never[] = []
+  void ordered
 
   for (const shot of match.shots) {
     if (shot.mortar) {
@@ -465,44 +555,6 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
       ctx.arc(shot.x, shot.y, 4.2, 0, Math.PI * 2)
       ctx.fill()
     }
-  }
-
-  for (const tower of match.towers) {
-    ctx.save()
-    ctx.translate(tower.x, tower.y)
-    if (match.drumLeft > 0 && tower.kind !== 'press' && tower.kind !== 'banner') {
-      ctx.strokeStyle = `rgba(255, 214, 120, ${0.4 + Math.sin(view.time * 10) * 0.2})`
-      ctx.lineWidth = 2
-      ctx.beginPath()
-      ctx.arc(0, 0, 22, 0, Math.PI * 2)
-      ctx.stroke()
-    }
-    if (view.selected === tower.id) {
-      ctx.strokeStyle = '#ffe7a8'
-      ctx.lineWidth = 2
-      ctx.beginPath()
-      ctx.arc(0, 0, 26, 0, Math.PI * 2)
-      ctx.stroke()
-    }
-    const rate = TOWERS[tower.kind].tiers[tower.tier].rate
-    const recoil = rate > 0 ? Math.min(1, tower.cooldown * rate) : 0
-    ctx.save()
-    ctx.scale(2.9, 2.9)
-    drawTower(ctx, tower.kind, tower.tier, tower.angle, view.time + tower.id, recoil)
-    ctx.restore()
-    ctx.restore()
-  }
-
-  if (view.placing && view.hover) {
-    const slotIndex = nearestSlotIndex(match, view.hover)
-    const slot = slotIndex == null ? null : match.level.slots[slotIndex]
-    const at = slot ?? view.hover
-    ctx.save()
-    ctx.globalAlpha = 0.55
-    ctx.translate(at.x, at.y)
-    ctx.scale(2.9, 2.9)
-    drawTower(ctx, view.placing, 0, 0, view.time, 0)
-    ctx.restore()
   }
 
   const start = pointAt(match.level.path, 16)
