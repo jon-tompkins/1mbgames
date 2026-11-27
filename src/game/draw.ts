@@ -603,20 +603,29 @@ export function paintScene(ctx: Ctx, scene: SceneId, time: number) {
 }
 
 function disc(ctx: Ctx, tier: 0 | 1 | 2, fill: string) {
-  ctx.fillStyle = 'rgba(20, 14, 8, 0.35)'
+  ctx.fillStyle = 'rgba(20, 14, 8, 0.4)'
   ctx.beginPath()
-  ctx.ellipse(3, 8, 20, 8, 0, 0, Math.PI * 2)
+  ctx.ellipse(4, 10, 22, 9, 0, 0, Math.PI * 2)
   ctx.fill()
   ctx.beginPath()
-  ctx.arc(0, 0, 16, 0, Math.PI * 2)
-  fillStroke(ctx, '#8d8478', '#3a342c', 3)
-  ctx.beginPath()
-  ctx.arc(0, 0, 11, 0, Math.PI * 2)
-  fillStroke(ctx, tier === 2 ? '#e7c27a' : tier === 1 ? '#c9a56a' : fill, '#2a241c', 2)
-  ctx.fillStyle = '#d7d0c4'
-  for (const [x, y] of [[-9, -6], [9, -6], [-9, 6], [9, 6]] as const) {
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8
+    const px = Math.cos(a) * 17
+    const py = Math.sin(a) * 17
+    if (i === 0) ctx.moveTo(px, py)
+    else ctx.lineTo(px, py)
+  }
+  ctx.closePath()
+  fillStroke(ctx, '#6a645c', '#2a241c', 3)
+  ctx.fillStyle = tier === 2 ? '#e7c27a' : tier === 1 ? '#c9a56a' : fill
+  ctx.fillRect(-9, -9, 18, 18)
+  ctx.strokeStyle = '#2a241c'
+  ctx.lineWidth = 2
+  ctx.strokeRect(-9, -9, 18, 18)
+  ctx.fillStyle = '#efe6d4'
+  for (const [x, y] of [[-12, -12], [12, -12], [-12, 12], [12, 12]] as const) {
     ctx.beginPath()
-    ctx.arc(x, y, 1.4, 0, Math.PI * 2)
+    ctx.arc(x, y, 1.6, 0, Math.PI * 2)
     ctx.fill()
   }
 }
@@ -687,7 +696,7 @@ export function drawTower(ctx: Ctx, kind: TowerId, tier: 0 | 1 | 2, angle: numbe
   ctx.translate(-recoil * 3.5, 0)
   const trim = tier === 2 ? '#ffe7a8' : tier === 1 ? '#e7c27a' : '#c8b49a'
   if (kind === 'crumb') {
-    barrel(ctx, 18 + tier * 3, 8, '#6e4a2c', trim)
+    barrel(ctx, 26 + tier * 4, 9, '#6e4a2c', trim)
     if (tier > 0) barrel(ctx, 14 + tier * 2, 4, '#8a5a32', trim)
     ctx.fillStyle = '#2a1c12'
     ctx.beginPath()
@@ -698,7 +707,7 @@ export function drawTower(ctx: Ctx, kind: TowerId, tier: 0 | 1 | 2, angle: numbe
     ctx.fillStyle = '#2c241c'
     for (let i = 0; i < barrels; i++) {
       const y = (i - (barrels - 1) / 2) * 3.1
-      ctx.fillRect(2, y - 1.1, 16 + tier * 2, 2.2)
+      ctx.fillRect(2, y - 1.3, 24 + tier * 2, 2.6)
     }
     ctx.fillStyle = trim
     ctx.fillRect(14, -6, 3, 12)
@@ -720,7 +729,7 @@ export function drawTower(ctx: Ctx, kind: TowerId, tier: 0 | 1 | 2, angle: numbe
     ctx.lineTo(0, 0)
     ctx.lineTo(10, 10)
     ctx.stroke()
-    barrel(ctx, 28 + tier * 4, 3.4, '#4a3a30', trim)
+    barrel(ctx, 38 + tier * 4, 4, '#4a3a30', trim)
     ctx.fillStyle = '#d7dee8'
     ctx.fillRect(12, -6, 7, 3)
     if (tier === 2) ctx.fillRect(8, 3, 8, 2)

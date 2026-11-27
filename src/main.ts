@@ -27,6 +27,7 @@ import {
   nextWaveIndex,
   sellRefund,
   starCount,
+  stageBattle,
   step,
   towerStats,
   tryBuild,
@@ -518,8 +519,15 @@ function startLevel(id: string) {
   previewSig = ''
   restartArmed = false
   setScreen('play')
+  if (params.get('shot') === 'battle') {
+    stageBattle(match)
+    for (let i = 0; i < 100; i++) step(match, STEP)
+    match.notice = ''
+    match.noticeUntil = 0
+    toastEl.classList.add('hidden')
+  }
   setDrawer(!document.documentElement.classList.contains('compact'))
-  if (document.documentElement.classList.contains('compact') && match.level.index === 0) {
+  if (params.get('shot') !== 'battle' && document.documentElement.classList.contains('compact') && match.level.index === 0) {
     toast('Drag a tower onto a pad, or tap then tap', 3200)
   }
   show('pause-layer', false)
@@ -1340,7 +1348,7 @@ function frameLoop(now: number) {
   if (match && screen === 'play') {
     for (const event of match.events) {
       if (event.t === 'wave') showBanner(event.boss ?? `Wave ${event.n}`, Boolean(event.boss))
-      if (event.t === 'air') show('aircard', true)
+      if (event.t === 'air' && params.get('shot') !== 'battle') show('aircard', true)
     }
     sfx.consume(match.events)
     match.events.length = 0

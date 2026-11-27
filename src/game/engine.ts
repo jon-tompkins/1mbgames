@@ -336,6 +336,22 @@ export function callWave(match: Match, auto = false): boolean {
   return true
 }
 
+export function stageBattle(match: Match) {
+  match.gold = 8000
+  const kinds: TowerId[] = ['crumb', 'gatling', 'mortar', 'frost', 'sniper', 'flak', 'sam']
+  kinds.forEach((kind, index) => {
+    if (index < match.level.slots.length) tryBuild(match, index, kind)
+  })
+  const roster: EnemyId[] = ['scout', 'runner', 'armor', 'armor', 'shield', 'walker', 'heavy', 'healer', 'flyer', 'jet', 'gyro']
+  const stepDist = match.level.path.total / (roster.length + 2)
+  roster.forEach((kind, index) => spawnEnemy(match, kind, 0, 40 + index * stepDist, false))
+  match.phase = 'wave'
+  match.waveIndex = Math.max(0, match.waveIndex)
+  if (match.started.length) match.started[0] = true
+  if (match.spawnDone.length) match.spawnDone[0] = true
+  match.spawnCursor = match.schedule.length
+}
+
 export function tryBuild(match: Match, slotIndex: number, kind: TowerId): { ok: boolean; reason?: string } {
   if (match.phase === 'won' || match.phase === 'lost') return { ok: false, reason: 'The hold is over' }
   const slot = match.level.slots[slotIndex]

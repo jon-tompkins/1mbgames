@@ -2,7 +2,7 @@ import { ENEMIES, TOWERS } from './content'
 import { drawActor, drawCatUnit, drawCheeseDoor, drawPad, drawTower, drawWarFlag, paintScene } from './draw'
 import { bossAlive, towerStats } from './engine'
 import { pointAt, WORLD, type Vec } from './geom'
-import { fieldBase, paintField } from './terrain'
+import { fieldBase, paintField, paintGrassCover } from './terrain'
 import type { AbilityId, Cue, EnemyId, Match, SceneId, TowerId } from './types'
 
 type Ctx = CanvasRenderingContext2D
@@ -148,15 +148,47 @@ function contentFrame(ctx: Ctx, match: Match): Frame {
     maxX = Math.max(maxX, slot.x)
     maxY = Math.max(maxY, slot.y)
   }
-  const padX = 78
-  const padY = 86
+  const padX = 90
+  const padY = 70
   minX -= padX
   maxX += padX
-  minY -= padY + 36
+  minY -= padY
   maxY += padY
-  const bw = Math.max(120, maxX - minX)
-  const bh = Math.max(120, maxY - minY)
-  const scale = Math.min(viewW / bw, viewH / bh) || 1
+  let bw = Math.max(120, maxX - minX)
+  let bh = Math.max(120, maxY - minY)
+  const viewAspect = viewW / viewH
+  if (bw / bh < viewAspect) {
+    const need = bh * viewAspect
+    const extra = (need - bw) / 2
+    minX -= extra
+    maxX += extra
+  } else {
+    const need = bw / viewAspect
+    const extra = (need - bh) / 2
+    minY -= extra
+    maxY += extra
+  }
+  if (minX < 0) {
+    maxX -= minX
+    minX = 0
+  }
+  if (maxX > WORLD.w) {
+    minX -= maxX - WORLD.w
+    maxX = WORLD.w
+  }
+  if (minY < 0) {
+    maxY -= minY
+    minY = 0
+  }
+  if (maxY > WORLD.h) {
+    minY -= maxY - WORLD.h
+    maxY = WORLD.h
+  }
+  minX = Math.max(0, minX)
+  minY = Math.max(0, minY)
+  bw = Math.max(1, maxX - minX)
+  bh = Math.max(1, maxY - minY)
+  const scale = Math.max(viewW / bw, viewH / bh) || 1
   return {
     dpr,
     viewW,
@@ -240,6 +272,7 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
   const field = fieldBase(match.level.biome, match.level.id)
   ctx.fillStyle = field
   ctx.fillRect(-20, -20, frame.viewW + 40, frame.viewH + 40)
+  paintGrassCover(ctx, frame.viewW, frame.viewH, match.level.biome, match.level.id)
   ctx.setTransform(
     frame.dpr * frame.scale,
     0,
@@ -248,7 +281,19 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
     frame.dpr * (frame.ox + jx),
     frame.dpr * (frame.oy + jy),
   )
-  ctx.drawImage(bake(match), 0, 0)
+  const map = bake(match)
+  ctx.drawImage(map, 0, 0)
+  ctx.save()
+  ctx.setTransform(frame.dpr, 0, 0, frame.dpr, frame.dpr * jx, frame.dpr * jy)
+  const left = frame.ox
+  const top = frame.oy
+  const dw = WORLD.w * frame.scale
+  const dh = WORLD.h * frame.scale
+  if (left > 1) ctx.drawImage(map, 0, 0, 40, WORLD.h, 0, Math.min(top, 0), left + 2, Math.max(dh, frame.viewH))
+  if (left + dw < frame.viewW - 1) ctx.drawImage(map, WORLD.w - 40, 0, 40, WORLD.h, left + dw - 2, Math.min(top, 0), frame.viewW - left - dw + 4, Math.max(dh, frame.viewH))
+  if (top > 1) ctx.drawImage(map, 0, 0, WORLD.w, 40, Math.min(left, 0), 0, Math.max(dw, frame.viewW), top + 2)
+  if (top + dh < frame.viewH - 1) ctx.drawImage(map, 0, WORLD.h - 40, WORLD.w, 40, Math.min(left, 0), top + dh - 2, Math.max(dw, frame.viewW), frame.viewH - top - dh + 4)
+  ctx.restore()
   ctx.save()
   ctx.globalAlpha = 0.14
   ctx.fillStyle = '#f4f7fb'
@@ -442,7 +487,7 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
     const rate = TOWERS[tower.kind].tiers[tower.tier].rate
     const recoil = rate > 0 ? Math.min(1, tower.cooldown * rate) : 0
     ctx.save()
-    ctx.scale(2, 2)
+    ctx.scale(2.9, 2.9)
     drawTower(ctx, tower.kind, tower.tier, tower.angle, view.time + tower.id, recoil)
     ctx.restore()
     ctx.restore()
@@ -455,7 +500,7 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
     ctx.save()
     ctx.globalAlpha = 0.55
     ctx.translate(at.x, at.y)
-    ctx.scale(2, 2)
+    ctx.scale(2.9, 2.9)
     drawTower(ctx, view.placing, 0, 0, view.time, 0)
     ctx.restore()
   }

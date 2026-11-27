@@ -43,7 +43,7 @@ function grassColors(biome: string, id: string): [string, string, string] {
   if (id === 'kite') return ['#5a9a40', '#7ec45e', '#d8e27a']
   if (biome === 'barley') return ['#b4963c', '#d4c15a', '#8a9a40']
   if (biome === 'creek') return ['#3e7834', '#6aaa52', '#8a7a58']
-  if (biome === 'yarn') return ['#6a6848', '#908c64', '#5a5040']
+  if (biome === 'yarn') return ['#7a8a48', '#c6b48a', '#6a5a3c']
   if (biome === 'night') return ['#12282e', '#1e4048', '#2a5048']
   return ['#4e8a34', '#74b84e', '#3e742c']
 }
@@ -67,10 +67,9 @@ function paintGrass(ctx: CanvasRenderingContext2D, biome: string, id: string, se
     for (let x = 0; x < w; x++) {
       const n = valueNoise(x / 18, y / 18, seed) * 0.7 + valueNoise(x / 7, y / 7, seed + 3) * 0.3
       const dirt = valueNoise(x / 28, y / 22, seed + 9)
-      const edge = x < 3 || y < 2 || x > w - 4 || y > h - 3
-      const t = edge ? 0.35 : dirt > 0.74 ? 0.55 : n
-      const from = edge ? A : dirt > 0.74 ? B : A
-      const to = edge ? [28, 20, 12] : dirt > 0.74 ? C : B
+      const t = dirt > 0.74 ? 0.55 : n
+      const from = dirt > 0.74 ? B : A
+      const to = dirt > 0.74 ? C : B
       const i = (y * w + x) * 4
       data[i] = Math.round((from[0] ?? 0) + ((to[0] ?? 0) - (from[0] ?? 0)) * t)
       data[i + 1] = Math.round((from[1] ?? 0) + ((to[1] ?? 0) - (from[1] ?? 0)) * t)
@@ -95,32 +94,51 @@ function strokeRoad(ctx: CanvasRenderingContext2D, pts: Vec[], width: number, co
   ctx.stroke()
 }
 
-function tree(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, kind: string, rand: () => number) {
-  ctx.fillStyle = 'rgba(20, 16, 10, 0.28)'
+function tree(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, kind: string, species: 'round' | 'pine' | 'bush', rand: () => number) {
+  ctx.fillStyle = 'rgba(16, 24, 8, 0.38)'
   ctx.beginPath()
-  ctx.ellipse(x + r * 0.45, y + r * 0.55, r * 0.95, r * 0.42, 0, 0, Math.PI * 2)
+  ctx.ellipse(x + r * 0.62, y + r * 0.72, r * 1.15, r * 0.48, 0.1, 0, Math.PI * 2)
   ctx.fill()
-  const trunk = kind === 'night' ? '#2a2420' : '#6b4428'
-  ctx.fillStyle = trunk
-  ctx.fillRect(x - 2, y - 2, 4, r * 0.45)
-  const leaves =
-    kind === 'night' ? ['#1a4038', '#143028']
-    : kind === 'barley' ? ['#8aaa48', '#c2b25a']
-    : kind === 'yarn' ? ['#6a6844', '#8a7048']
-    : kind === 'kite' ? ['#3e8a34', '#8ec85a']
-    : ['#2f6e28', '#4e9438', '#6aaa48']
-  for (let i = 0; i < 3; i++) {
-    const ox = (rand() - 0.5) * r * 0.7
-    const oy = (rand() - 0.6) * r * 0.5
-    ctx.fillStyle = leaves[i % leaves.length] ?? '#3f8f32'
+  const night = kind === 'night'
+  const leaf = night ? ['#143830', '#1e5044', '#8fb8a0'] : kind === 'barley' ? ['#5a7a28', '#8aaa40', '#d6e090'] : kind === 'yarn' ? ['#4a6830', '#6a8844', '#c6d090'] : ['#245c22', '#3e8a34', '#b6e090']
+  if (species === 'pine') {
+    ctx.fillStyle = '#6b4428'
+    ctx.fillRect(x - 2, y, 4, r * 0.4)
+    for (let i = 0; i < 3; i++) {
+      const rr = r * (0.95 - i * 0.22)
+      const yy = y - i * r * 0.38
+      const g = ctx.createLinearGradient(x - rr, yy, x + rr * 0.2, yy + rr)
+      g.addColorStop(0, leaf[2] ?? '#b6e090')
+      g.addColorStop(1, leaf[0] ?? '#245c22')
+      ctx.fillStyle = g
+      ctx.beginPath()
+      ctx.moveTo(x, yy - rr)
+      ctx.lineTo(x + rr * 0.72, yy + rr * 0.35)
+      ctx.lineTo(x - rr * 0.72, yy + rr * 0.35)
+      ctx.fill()
+    }
+    return
+  }
+  const lobes = species === 'bush' ? 4 : 5
+  const scale = species === 'bush' ? 0.62 : 1
+  for (let i = 0; i < lobes; i++) {
+    const a = (i / lobes) * Math.PI * 2 + rand()
+    const ox = Math.cos(a) * r * 0.34 * scale
+    const oy = Math.sin(a) * r * 0.26 * scale
+    const rad = r * scale * (0.46 + rand() * 0.16)
+    const g = ctx.createRadialGradient(x + ox - rad * 0.35, y + oy - rad * 0.4, rad * 0.08, x + ox, y + oy, rad)
+    g.addColorStop(0, leaf[2] ?? '#b6e090')
+    g.addColorStop(0.55, leaf[1] ?? '#3e8a34')
+    g.addColorStop(1, leaf[0] ?? '#245c22')
+    ctx.fillStyle = g
     ctx.beginPath()
-    ctx.arc(x + ox, y + oy, r * (0.55 + rand() * 0.35), 0, Math.PI * 2)
+    ctx.arc(x + ox, y + oy, rad, 0, Math.PI * 2)
     ctx.fill()
   }
-  ctx.fillStyle = 'rgba(255,255,255,0.16)'
-  ctx.beginPath()
-  ctx.arc(x - r * 0.25, y - r * 0.35, r * 0.28, 0, Math.PI * 2)
-  ctx.fill()
+  ctx.fillStyle = 'rgba(20, 40, 10, 0.22)'
+  for (let i = 0; i < 10; i++) {
+    ctx.fillRect(x + (rand() - 0.5) * r * scale, y + (rand() - 0.45) * r * scale * 0.7, 1.6, 1.6)
+  }
 }
 
 function rock(ctx: CanvasRenderingContext2D, x: number, y: number, s: number) {
@@ -188,6 +206,69 @@ function tires(ctx: CanvasRenderingContext2D, x: number, y: number) {
   }
 }
 
+function barrel(ctx: CanvasRenderingContext2D, x: number, y: number) {
+  ctx.fillStyle = 'rgba(0,0,0,0.25)'
+  ctx.beginPath()
+  ctx.ellipse(x + 4, y + 8, 10, 4, 0, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.fillStyle = '#8a5a32'
+  ctx.fillRect(x - 8, y - 6, 16, 14)
+  ctx.fillStyle = '#c4925a'
+  ctx.fillRect(x - 8, y - 8, 16, 4)
+  ctx.fillRect(x - 8, y + 6, 16, 3)
+  ctx.strokeStyle = '#5c3a20'
+  ctx.strokeRect(x - 8, y - 6, 16, 14)
+}
+
+function log(ctx: CanvasRenderingContext2D, x: number, y: number, rand: () => number) {
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.rotate(rand() * 2)
+  ctx.fillStyle = 'rgba(0,0,0,0.22)'
+  ctx.fillRect(2, 2, 28, 8)
+  ctx.fillStyle = '#8a5a32'
+  ctx.fillRect(0, -4, 28, 8)
+  ctx.fillStyle = '#c4925a'
+  ctx.beginPath()
+  ctx.ellipse(0, 0, 4, 5, 0, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.restore()
+}
+
+function hulk(ctx: CanvasRenderingContext2D, x: number, y: number) {
+  ctx.fillStyle = 'rgba(0,0,0,0.25)'
+  ctx.fillRect(x + 3, y + 6, 36, 8)
+  ctx.fillStyle = '#8a4030'
+  ctx.fillRect(x, y - 6, 34, 14)
+  ctx.fillStyle = '#c46a48'
+  ctx.fillRect(x + 8, y - 12, 14, 8)
+  ctx.fillStyle = '#2a241c'
+  ctx.beginPath()
+  ctx.arc(x + 6, y + 8, 5, 0, Math.PI * 2)
+  ctx.arc(x + 26, y + 8, 5, 0, Math.PI * 2)
+  ctx.fill()
+}
+
+function scrap(ctx: CanvasRenderingContext2D, x: number, y: number) {
+  ctx.fillStyle = 'rgba(0,0,0,0.2)'
+  ctx.fillRect(x + 2, y + 4, 20, 8)
+  ctx.fillStyle = '#8a8a90'
+  ctx.fillRect(x, y, 16, 6)
+  ctx.fillStyle = '#a85a38'
+  ctx.fillRect(x + 8, y - 6, 12, 8)
+  ctx.fillStyle = '#d0d4d8'
+  ctx.fillRect(x + 2, y - 4, 6, 3)
+}
+
+function ridge(ctx: CanvasRenderingContext2D, match: Match, rand: () => number, blocked: (x: number, y: number, pad: number) => boolean) {
+  const y0 = match.level.biome === 'creek' ? 250 : 28
+  for (let x = 20; x < WORLD.w; x += 26) {
+    const y = y0 + Math.sin(x * 0.02) * 10
+    if (blocked(x, y, 50)) continue
+    rock(ctx, x, y, 10 + rand() * 8)
+  }
+}
+
 function wall(ctx: CanvasRenderingContext2D, x: number, y: number, angle: number, len: number) {
   ctx.save()
   ctx.translate(x, y)
@@ -239,17 +320,18 @@ export function paintField(ctx: CanvasRenderingContext2D, match: Match) {
   }
 
   const pts = match.level.points
-  const dirt = biome === 'night' ? '#5a4a38' : '#c4925a'
-  const edge = biome === 'night' ? '#3a3024' : '#7a5430'
-  const inner = biome === 'night' ? '#8a7058' : '#e4c48a'
-  strokeRoad(ctx, pts, 62, edge)
-  strokeRoad(ctx, pts, 48, dirt)
-  strokeRoad(ctx, pts, 18, inner)
+  const dirt = biome === 'night' ? '#5a4a38' : biome === 'yarn' ? '#b89a6a' : '#c4925a'
+  const edge = biome === 'night' ? '#2a241c' : '#5c3e24'
+  const inner = biome === 'night' ? '#a08868' : '#f0d7a4'
+  strokeRoad(ctx, pts, 78, '#3a6a28')
+  strokeRoad(ctx, pts, 68, edge)
+  strokeRoad(ctx, pts, 50, dirt)
+  strokeRoad(ctx, pts, 22, inner)
 
   const path = match.level.path
-  ctx.strokeStyle = 'rgba(70, 42, 18, 0.35)'
-  ctx.lineWidth = 2
-  ctx.setLineDash([8, 10])
+  ctx.strokeStyle = 'rgba(70, 42, 18, 0.45)'
+  ctx.lineWidth = 2.2
+  ctx.setLineDash([])
   ctx.beginPath()
   for (let d = 0; d < path.total; d += 10) {
     const p = pointAt(path, d)
@@ -268,7 +350,20 @@ export function paintField(ctx: CanvasRenderingContext2D, match: Match) {
     else ctx.lineTo(x, y)
   }
   ctx.stroke()
-  ctx.setLineDash([])
+
+  for (let d = 8; d < path.total; d += 14) {
+    const p = pointAt(path, d)
+    for (const side of [-1, 1]) {
+      const ox = Math.cos(p.angle + Math.PI / 2) * side * 30
+      const oy = Math.sin(p.angle + Math.PI / 2) * side * 30
+      ctx.strokeStyle = biome === 'yarn' ? '#6a8a40' : '#3e7a30'
+      ctx.lineWidth = 1.4
+      ctx.beginPath()
+      ctx.moveTo(p.x + ox, p.y + oy)
+      ctx.lineTo(p.x + ox * 0.72, p.y + oy * 0.72 - 5)
+      ctx.stroke()
+    }
+  }
 
   if (match.level.biome === 'creek') {
     for (let d = 0; d < path.total; d += 14) {
@@ -287,14 +382,14 @@ export function paintField(ctx: CanvasRenderingContext2D, match: Match) {
     }
   }
 
-  for (let d = 12; d < path.total; d += 16) {
+  for (let d = 12; d < path.total; d += 28) {
     const p = pointAt(path, d)
     const side = rand() > 0.5 ? 1 : -1
     const ox = Math.cos(p.angle + Math.PI / 2) * side * (4 + rand() * 12)
     const oy = Math.sin(p.angle + Math.PI / 2) * side * (4 + rand() * 12)
-    ctx.fillStyle = rand() > 0.6 ? 'rgba(90,60,30,0.45)' : 'rgba(255,236,200,0.35)'
+    ctx.fillStyle = 'rgba(160, 120, 70, 0.45)'
     ctx.beginPath()
-    ctx.ellipse(p.x + ox, p.y + oy, 1.4 + rand() * 1.6, 1, p.angle, 0, Math.PI * 2)
+    ctx.ellipse(p.x + ox, p.y + oy, 1.1, 0.7, p.angle, 0, Math.PI * 2)
     ctx.fill()
   }
 
@@ -308,58 +403,85 @@ export function paintField(ctx: CanvasRenderingContext2D, match: Match) {
     return x < 16 || y < 16 || x > WORLD.w - 16 || y > WORLD.h - 16
   }
 
-  for (let d = 70; d < path.total - 40; d += 110) {
-    const p = pointAt(path, d)
-    const side = rand() > 0.5 ? 1 : -1
-    const nx = Math.cos(p.angle + Math.PI / 2)
-    const ny = Math.sin(p.angle + Math.PI / 2)
-    const cx = p.x + nx * side * (100 + rand() * 40)
-    const cy = p.y + ny * side * (100 + rand() * 40)
-    if (blocked(cx, cy, 36)) continue
-    const count = 2 + Math.floor(rand() * 3)
-    for (let i = 0; i < count; i++) {
-      const x = cx + (rand() - 0.5) * 46
-      const y = cy + (rand() - 0.5) * 36
-      if (blocked(x, y, 28)) continue
-      tree(ctx, x, y, 26 + rand() * 16, biome, rand)
+  const species = ['round', 'pine', 'bush'] as const
+  const clusters = [
+    [70, 70],
+    [180, 90],
+    [1120, 80],
+    [1210, 180],
+    [80, 620],
+    [220, 650],
+    [1080, 640],
+    [1200, 540],
+    [640, 40],
+    [640, 680],
+  ]
+  for (const [cx, cy] of clusters) {
+    const n = 4 + Math.floor(rand() * 3)
+    for (let i = 0; i < n; i++) {
+      const x = (cx ?? 0) + (rand() - 0.5) * 90
+      const y = (cy ?? 0) + (rand() - 0.5) * 70
+      if (blocked(x, y, 78)) continue
+      const spec = species[Math.floor(rand() * species.length)] ?? 'round'
+      tree(ctx, x, y, spec === 'bush' ? 18 + rand() * 10 : 28 + rand() * 18, biome, spec, rand)
     }
-    if (rand() > 0.45) wall(ctx, cx - nx * 20, cy - ny * 10, p.angle, 36 + rand() * 30)
   }
 
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < 8; i++) {
     const d = 80 + rand() * (path.total - 120)
     const p = pointAt(path, d)
     const side = rand() > 0.5 ? 1 : -1
-    const dist = 70 + rand() * 30
+    const dist = 120 + rand() * 40
     const x = p.x + Math.cos(p.angle + Math.PI / 2) * side * dist
     const y = p.y + Math.sin(p.angle + Math.PI / 2) * side * dist
     if (blocked(x, y, 24)) continue
     const roll = rand()
-    if (biome === 'yarn' || roll > 0.82) tires(ctx, x, y)
-    else if (biome === 'barley' || roll > 0.55) hay(ctx, x, y)
-    else if (roll > 0.3) crate(ctx, x, y)
-    else rock(ctx, x, y, 8 + rand() * 6)
+    if (biome === 'yarn') {
+      if (roll > 0.66) hulk(ctx, x, y)
+      else if (roll > 0.33) tires(ctx, x, y)
+      else scrap(ctx, x, y)
+    } else if (roll > 0.72) barrel(ctx, x, y)
+    else if (roll > 0.48) hay(ctx, x, y)
+    else if (roll > 0.24) crate(ctx, x, y)
+    else log(ctx, x, y, rand)
   }
 
-  if (biome === 'barley') {
-    for (let i = 0; i < 18; i++) {
-      const x = 40 + rand() * 1200
-      const y = 40 + rand() * 640
-      if (blocked(x, y, 30)) continue
-      ctx.strokeStyle = '#e6d078'
-      ctx.lineWidth = 1.4
-      for (let k = 0; k < 5; k++) {
-        ctx.beginPath()
-        ctx.moveTo(x + k * 3, y)
-        ctx.quadraticCurveTo(x + k * 3 + 2, y - 10, x + k * 3, y - 16)
-        ctx.stroke()
-      }
+  if (biome === 'yarn') {
+    for (let i = 0; i < 10; i++) {
+      const x = 60 + rand() * 1160
+      const y = 50 + rand() * 620
+      if (blocked(x, y, 40)) continue
+      ctx.fillStyle = 'rgba(30, 24, 16, 0.35)'
+      ctx.beginPath()
+      ctx.ellipse(x, y, 18 + rand() * 16, 8 + rand() * 6, rand(), 0, Math.PI * 2)
+      ctx.fill()
     }
   }
 
-  const vignette = ctx.createRadialGradient(640, 360, 280, 640, 360, 820)
-  vignette.addColorStop(0, 'rgba(0,0,0,0)')
-  vignette.addColorStop(1, 'rgba(20, 14, 8, 0.28)')
-  ctx.fillStyle = vignette
-  ctx.fillRect(0, 0, WORLD.w, WORLD.h)
+  ridge(ctx, match, rand, blocked)
+}
+
+const grassTiles = new Map<string, HTMLCanvasElement>()
+
+export function paintGrassCover(ctx: CanvasRenderingContext2D, w: number, h: number, biome: string, id: string) {
+  const key = `${biome}:${id}`
+  let tile = grassTiles.get(key)
+  if (!tile) {
+    tile = document.createElement('canvas')
+    tile.width = 160
+    tile.height = 90
+    const g = tile.getContext('2d')
+    if (!g) return
+    const full = document.createElement('canvas')
+    full.width = WORLD.w
+    full.height = WORLD.h
+    const fg = full.getContext('2d')
+    if (!fg) return
+    paintGrass(fg, biome, id, 400 + id.length * 17)
+    g.imageSmoothingEnabled = true
+    g.drawImage(full, 0, 0, 160, 90)
+    grassTiles.set(key, tile)
+  }
+  ctx.imageSmoothingEnabled = true
+  ctx.drawImage(tile, 0, 0, w, h)
 }
