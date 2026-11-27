@@ -193,10 +193,10 @@ button { touch-action: manipulation; }
 }
 
 #call-wave, .btn {
-  border: 2px solid #8a5a22;
-  background: linear-gradient(#f6d48a, #e0a23a);
-  color: #3a2412;
-  border-radius: 999px;
+  border: 2px solid #6a4a28;
+  background: linear-gradient(#f3d7a4, #c48a3a);
+  color: #2a1c12;
+  border-radius: 10px;
   padding: 0.35cqw 1cqw;
   font-weight: 700;
   font-size: 1.2cqw;
@@ -326,15 +326,18 @@ button:focus-visible { outline: 3px solid #fff1c2; outline-offset: 2px; }
 
 #dock {
   position: absolute;
-  left: 1.2cqw;
-  right: 1.2cqw;
-  bottom: 0.8cqw;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(480px, 72%);
   background: linear-gradient(180deg, rgba(62, 40, 24, 0.94), rgba(36, 24, 16, 0.96));
   border: 2px solid rgba(230, 190, 120, 0.4);
-  border-radius: 1.1cqw;
-  padding: 0.55cqw 0.7cqw 0.65cqw;
-  box-shadow: 0 -0.4cqw 0 rgba(0, 0, 0, 0.15);
+  border-radius: 12px;
+  padding: 6px 10px;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.35);
 }
+#dock.hidden { display: none !important; }
 
 #dock-info {
   display: flex;
@@ -593,7 +596,11 @@ html.portrait-phone #rotate { display: flex; }
   gap: 6px;
   padding: 8px 8px 8px calc(8px + var(--safe-l));
   border-radius: 0 14px 14px 0;
-  background: rgba(36, 24, 16, 0.94);
+  border: 2px solid #8a6a40;
+  border-left: 0;
+  background:
+    linear-gradient(90deg, rgba(90, 64, 36, 0.2), transparent 12px),
+    linear-gradient(#3a2a1c, #24160e);
   color: #fff6e4;
   transform: translateX(-110%);
   transition: transform 0.16s ease;
@@ -949,3 +956,36 @@ html.compact .sheet { width: min(680px, 96%); padding: 12px; }
 html.compact .sheet h2 { font-size: 18px; }
 html.compact .sheet h3 { font-size: 14px; }
 html.compact .sheet p, html.compact .sheet li { font-size: 13px; }
+
+.stat {
+  background: linear-gradient(#4a3422, #2a1c12);
+  border: 2px solid #8a6840;
+  box-shadow: inset 0 1px 0 rgba(255, 220, 160, 0.25);
+}
+#skirmish {
+  margin: 12px auto 0;
+  width: min(720px, 100%);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: linear-gradient(#3a2a1c, #24160e);
+  border: 2px solid #8a6840;
+  color: #fff6e4;
+}
+#skirmish h3 { margin: 0 8px 0 0; }
+#skirmish p { margin: 0; flex: 1 1 180px; font-size: 13px; color: #f0ddb8; }
+#skirmish label { font-size: 13px; font-weight: 700; }
+#seed {
+  margin-left: 6px;
+  min-height: 36px;
+  border-radius: 8px;
+  border: 2px solid #8a6840;
+  background: #1b140f;
+  color: #fff6e4;
+  padding: 0 8px;
+  font: inherit;
+}
+#skirmish.hidden { display: none !important; }

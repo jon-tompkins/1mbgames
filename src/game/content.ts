@@ -833,13 +833,19 @@ export function prepareLevel(def: LevelDef): PreparedLevel {
 }
 
 let cache: PreparedLevel[] | null = null
+let skirmishLevel: PreparedLevel | null = null
 
 export function getLevels(): PreparedLevel[] {
   if (!cache) cache = LEVEL_DEFS.map(prepareLevel)
   return cache
 }
 
+export function useSkirmish(level: PreparedLevel) {
+  skirmishLevel = level
+}
+
 export function getLevel(id: string): PreparedLevel {
+  if (id === 'skirmish' && skirmishLevel) return skirmishLevel
   const level = getLevels().find((l) => l.id === id)
   if (!level) throw new Error(`Unknown hold: ${id}`)
   return level

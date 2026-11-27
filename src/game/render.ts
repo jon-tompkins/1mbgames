@@ -1,7 +1,8 @@
 import { ENEMIES, TOWERS } from './content'
 import { drawActor, drawCatUnit, drawCheeseDoor, drawPad, drawTower, drawWarFlag, paintScene } from './draw'
 import { bossAlive, towerStats } from './engine'
-import { mulberry32, pointAt, WORLD, type Vec } from './geom'
+import { pointAt, WORLD, type Vec } from './geom'
+import { fieldBase, paintField } from './terrain'
 import type { AbilityId, Cue, EnemyId, Match, SceneId, TowerId } from './types'
 
 type Ctx = CanvasRenderingContext2D
@@ -22,51 +23,23 @@ interface Bit {
 }
 
 const bits: Bit[] = []
+const scorches: { x: number; y: number; r: number; life: number; max: number; frost: boolean }[] = []
 let shake = 0
 
 const baked = new Map<string, HTMLCanvasElement>()
-
-interface Palette {
-  base: string
-  patches: string[]
-  dirt: string
-  edge: string
-  inner: string
-  speckle: string
-}
-
-const PALETTES: Record<string, Palette> = {
-  meadow: { base: '#74b84a', patches: ['#86c85c', '#62a83e', '#98d46a', '#569438'], dirt: '#e4b86e', edge: '#a67c3c', inner: '#f0d7a0', speckle: 'rgba(30,70,20,0.18)' },
-  barley: { base: '#c6b24e', patches: ['#d4c25e', '#b5a240', '#e0ce70', '#a89434'], dirt: '#d7a85c', edge: '#8d6a32', inner: '#efd7a4', speckle: 'rgba(90,70,20,0.16)' },
-  creek: { base: '#5ea84c', patches: ['#6eb85a', '#4c9440', '#7ec868', '#3e8438'], dirt: '#e0b56e', edge: '#8d6840', inner: '#f0d2a0', speckle: 'rgba(20,60,30,0.16)' },
-  yarn: { base: '#8b8f68', patches: ['#9aa074', '#7a7e58', '#6e6a4c', '#a8aa7c'], dirt: '#c4a06a', edge: '#6a5344', inner: '#e2c896', speckle: 'rgba(50,40,30,0.16)' },
-  night: { base: '#1b3c42', patches: ['#245056', '#16343a', '#2c5c58', '#122c30'], dirt: '#6d5a46', edge: '#3a2e24', inner: '#8d7860', speckle: 'rgba(180,200,180,0.05)' },
-}
 
 function riverAt(x: number): [number, number] {
   const w = Math.sin(x * 0.008) * 14 + Math.sin(x * 0.019) * 7
   return [324 + w, 446 + w]
 }
 
-function inRiver(x: number, y: number): boolean {
-  const [top, bot] = riverAt(x)
-  return y > top && y < bot
-}
-
-function strokePolyline(ctx: Ctx, pts: Vec[], width: number, color: string) {
-  if (pts.length < 2) return
-  ctx.beginPath()
-  ctx.moveTo(pts[0]!.x, pts[0]!.y)
-  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i]!.x, pts[i]!.y)
-  ctx.lineCap = 'round'
-  ctx.lineJoin = 'round'
-  ctx.strokeStyle = color
-  ctx.lineWidth = width
-  ctx.stroke()
-}
-
 function bake(match: Match): HTMLCanvasElement {
-  const key = match.level.id
+  const key = match.level.id === 'skirmish' ? match.level.name : match.level.id
+  if (match.level.id === 'skirmish') {
+    for (const old of baked.keys()) {
+      if (old.startsWith('Skirmish') && old !== key) baked.delete(old)
+    }
+  }
   const hit = baked.get(key)
   if (hit) return hit
   const canvas = document.createElement('canvas')
@@ -74,238 +47,7 @@ function bake(match: Match): HTMLCanvasElement {
   canvas.height = WORLD.h
   const ctx = canvas.getContext('2d')
   if (!ctx) return canvas
-  const pal = PALETTES[match.level.biome] ?? PALETTES.meadow!
-  const rand = mulberry32(400 + match.level.index * 131)
-  ctx.fillStyle = pal.base
-  ctx.fillRect(0, 0, WORLD.w, WORLD.h)
-  for (let i = 0; i < 240; i++) {
-    ctx.globalAlpha = 0.28
-    ctx.fillStyle = pal.patches[i % pal.patches.length] ?? pal.base
-    ctx.beginPath()
-    ctx.ellipse(rand() * WORLD.w, rand() * WORLD.h, 30 + rand() * 110, 18 + rand() * 60, rand() * 3, 0, Math.PI * 2)
-    ctx.fill()
-  }
-  ctx.globalAlpha = 1
-  if (match.level.biome === 'night') {
-    const moon = ctx.createRadialGradient(1080, 90, 10, 1080, 90, 420)
-    moon.addColorStop(0, 'rgba(220, 230, 210, 0.18)')
-    moon.addColorStop(1, 'rgba(220, 230, 210, 0)')
-    ctx.fillStyle = moon
-    ctx.fillRect(0, 0, WORLD.w, WORLD.h)
-  }
-  if (match.level.biome === 'creek') {
-    ctx.beginPath()
-    for (let x = 0; x <= WORLD.w; x += 16) {
-      const [top] = riverAt(x)
-      if (x === 0) ctx.moveTo(x, top)
-      else ctx.lineTo(x, top)
-    }
-    for (let x = WORLD.w; x >= 0; x -= 16) ctx.lineTo(x, riverAt(x)[1])
-    ctx.closePath()
-    const water = ctx.createLinearGradient(0, 300, 0, 480)
-    water.addColorStop(0, '#49b0d4')
-    water.addColorStop(0.5, '#1f86b4')
-    water.addColorStop(1, '#166e98')
-    ctx.fillStyle = water
-    ctx.fill()
-    ctx.globalAlpha = 0.35
-    ctx.fillStyle = '#d8f6ff'
-    for (let x = 40; x < WORLD.w; x += 70) {
-      const [top, bot] = riverAt(x)
-      ctx.beginPath()
-      ctx.ellipse(x, (top + bot) / 2, 18, 4, 0.2, 0, Math.PI * 2)
-      ctx.fill()
-    }
-    ctx.globalAlpha = 1
-  }
-
-  const pts = match.level.points
-  strokePolyline(ctx, pts, 54, pal.edge)
-  strokePolyline(ctx, pts, 40, pal.dirt)
-  strokePolyline(ctx, pts, 14, pal.inner)
-  ctx.globalAlpha = 0.35
-  ctx.stroke()
-  ctx.globalAlpha = 1
-
-  const path = match.level.path
-  for (let d = 18; d < path.total; d += 22) {
-    const p = pointAt(path, d)
-    const ox = Math.cos(p.angle + Math.PI / 2) * (rand() * 14 - 7)
-    const oy = Math.sin(p.angle + Math.PI / 2) * (rand() * 14 - 7)
-    ctx.fillStyle = rand() > 0.5 ? 'rgba(120,80,40,0.28)' : 'rgba(255,236,200,0.28)'
-    ctx.beginPath()
-    ctx.ellipse(p.x + ox, p.y + oy, 2 + rand() * 2, 1.4, p.angle, 0, Math.PI * 2)
-    ctx.fill()
-  }
-  ctx.fillStyle = 'rgba(90,60,30,0.55)'
-  for (let d = 90; d < path.total - 40; d += 150) {
-    const p = pointAt(path, d)
-    ctx.save()
-    ctx.translate(p.x, p.y)
-    ctx.rotate(p.angle)
-    ctx.beginPath()
-    ctx.moveTo(0, 0)
-    ctx.lineTo(10, -5)
-    ctx.lineTo(10, 5)
-    ctx.fill()
-    ctx.restore()
-  }
-
-  if (match.level.biome === 'creek') {
-    for (let d = 0; d < path.total; d += 8) {
-      const p = pointAt(path, d)
-      if (!inRiver(p.x, p.y)) continue
-      ctx.save()
-      ctx.translate(p.x, p.y)
-      ctx.rotate(p.angle + Math.PI / 2)
-      ctx.strokeStyle = '#8a5a32'
-      ctx.lineWidth = 3
-      ctx.beginPath()
-      ctx.moveTo(-18, 0)
-      ctx.lineTo(18, 0)
-      ctx.stroke()
-      ctx.restore()
-    }
-  }
-
-  const blocked = (x: number, y: number, pad: number) => {
-    for (const s of match.level.samples) {
-      if ((s.x - x) ** 2 + (s.y - y) ** 2 < pad * pad) return true
-    }
-    for (const slot of match.level.slots) {
-      if ((slot.x - x) ** 2 + (slot.y - y) ** 2 < 46 * 46) return true
-    }
-    return x < 20 || y < 70 || x > 1240 || y > 640
-  }
-
-  const biome = match.level.biome
-  const trees = biome === 'night' ? 8 : biome === 'yarn' ? 4 : 14
-  for (let i = 0; i < trees; i++) {
-    const x = 40 + rand() * 1200
-    const y = 80 + rand() * 540
-    if (blocked(x, y, 52)) continue
-    const r = 16 + rand() * 14
-    ctx.fillStyle = 'rgba(0,0,0,0.15)'
-    ctx.beginPath()
-    ctx.ellipse(x + 4, y + 8, r, r * 0.45, 0, 0, Math.PI * 2)
-    ctx.fill()
-    const greens = biome === 'night' ? ['#1e4c44', '#163832'] : biome === 'barley' ? ['#8aa04a', '#6e8a38'] : ['#3f8f32', '#2f7030', '#58a844']
-    ctx.fillStyle = greens[i % greens.length] ?? '#3f8f32'
-    ctx.beginPath()
-    ctx.arc(x, y, r, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.beginPath()
-    ctx.arc(x - r * 0.4, y + 2, r * 0.7, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.fillStyle = 'rgba(255,255,255,0.16)'
-    ctx.beginPath()
-    ctx.arc(x - r * 0.3, y - r * 0.3, r * 0.35, 0, Math.PI * 2)
-    ctx.fill()
-  }
-
-  for (let i = 0; i < 16; i++) {
-    const x = 30 + rand() * 1220
-    const y = 80 + rand() * 540
-    if (blocked(x, y, 40)) continue
-    if (biome === 'barley') {
-      ctx.strokeStyle = '#e6c85a'
-      ctx.lineWidth = 2
-      for (let k = 0; k < 4; k++) {
-        ctx.beginPath()
-        ctx.moveTo(x + k * 4, y)
-        ctx.quadraticCurveTo(x + k * 4 + 2, y - 12, x + k * 4, y - 18)
-        ctx.stroke()
-      }
-    } else if (biome === 'yarn') {
-      ctx.fillStyle = i % 2 ? '#c45a48' : '#d8c27a'
-      ctx.beginPath()
-      ctx.arc(x, y, 10, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.strokeStyle = 'rgba(255,255,255,0.4)'
-      ctx.beginPath()
-      ctx.arc(x, y, 6, rand() * 3, rand() * 3 + 1.4)
-      ctx.stroke()
-    } else if (biome === 'night') {
-      ctx.fillStyle = '#d86a5a'
-      ctx.beginPath()
-      ctx.ellipse(x, y, 7, 5, 0, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.fillStyle = '#efe6d4'
-      ctx.fillRect(x - 1, y, 3, 8)
-    } else if (biome === 'creek' && inRiver(x, y)) {
-      ctx.fillStyle = '#2f8a4a'
-      ctx.beginPath()
-      ctx.ellipse(x, y, 8, 5, 0, 0, Math.PI * 2)
-      ctx.fill()
-    } else {
-      const colors = ['#f07a9a', '#f2d15a', '#fffaf0', '#ffb15a']
-      ctx.fillStyle = colors[i % colors.length] ?? '#fff'
-      ctx.beginPath()
-      ctx.arc(x, y, 3, 0, Math.PI * 2)
-      ctx.fill()
-    }
-  }
-
-  ctx.strokeStyle = 'rgba(70, 48, 24, 0.28)'
-  ctx.lineWidth = 3
-  ctx.setLineDash([10, 14])
-  strokePolyline(ctx, pts, 22, 'rgba(70, 48, 24, 0.22)')
-  ctx.setLineDash([])
-
-  for (let i = 0; i < 10; i++) {
-    const x = 50 + rand() * 1160
-    const y = 90 + rand() * 500
-    if (blocked(x, y, 36)) continue
-    const kind = i % 4
-    ctx.fillStyle = 'rgba(0,0,0,0.12)'
-    ctx.beginPath()
-    ctx.ellipse(x + 3, y + 6, 12, 5, 0, 0, Math.PI * 2)
-    ctx.fill()
-    if (kind === 0) {
-      ctx.fillStyle = '#8d6b4a'
-      ctx.fillRect(x - 8, y - 6, 16, 12)
-      ctx.strokeStyle = '#5c3b22'
-      ctx.strokeRect(x - 8, y - 6, 16, 12)
-    } else if (kind === 1) {
-      ctx.fillStyle = '#e6c85a'
-      ctx.beginPath()
-      ctx.ellipse(x, y, 11, 8, 0.2, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.strokeStyle = '#b89030'
-      ctx.stroke()
-    } else if (kind === 2) {
-      ctx.fillStyle = '#9aa0a8'
-      ctx.beginPath()
-      ctx.ellipse(x, y, 8, 6, 0.4, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.beginPath()
-      ctx.ellipse(x + 7, y + 2, 5, 4, 0.2, 0, Math.PI * 2)
-      ctx.fill()
-    } else {
-      ctx.strokeStyle = '#c4a574'
-      ctx.lineWidth = 2
-      ctx.beginPath()
-      ctx.moveTo(x - 16, y)
-      ctx.lineTo(x + 16, y)
-      ctx.moveTo(x - 10, y)
-      ctx.lineTo(x - 10, y - 8)
-      ctx.moveTo(x + 6, y)
-      ctx.lineTo(x + 6, y - 8)
-      ctx.stroke()
-    }
-  }
-
-  for (let i = 0; i < 420; i++) {
-    const x = rand() * WORLD.w
-    const y = rand() * WORLD.h
-    ctx.strokeStyle = pal.speckle
-    ctx.lineWidth = 1
-    ctx.beginPath()
-    ctx.moveTo(x, y)
-    ctx.lineTo(x + 1.5, y - 4)
-    ctx.stroke()
-  }
-
+  paintField(ctx, match)
   baked.set(key, canvas)
   return canvas
 }
@@ -313,7 +55,12 @@ function bake(match: Match): HTMLCanvasElement {
 function spawnBits(match: Match) {
   for (const event of match.events) {
     if (event.t === 'shoot') {
-      bits.push({ kind: 'spark', x: event.x + Math.cos(event.angle) * 16, y: event.y + Math.sin(event.angle) * 16, vx: Math.cos(event.angle) * 40, vy: Math.sin(event.angle) * 40, life: 0.12, max: 0.12, color: '#ffe7b0' })
+      const ox = Math.cos(event.angle)
+      const oy = Math.sin(event.angle)
+      bits.push({ kind: 'spark', x: event.x + ox * 28, y: event.y + oy * 28, vx: ox * 30, vy: oy * 30, life: 0.08, max: 0.08, color: '#fff1c4' })
+      if (event.kind === 'gatling') {
+        bits.push({ kind: 'spark', x: event.x, y: event.y, vx: Math.cos(event.angle + 1.6) * 40, vy: 30, life: 0.35, max: 0.35, color: '#e0b15a' })
+      }
     } else if (event.t === 'hit') {
       const n = event.splash > 20 ? 8 : 3
       for (let i = 0; i < n; i++) {
@@ -322,6 +69,8 @@ function spawnBits(match: Match) {
       }
       if (event.splash > 0) {
         bits.push({ kind: 'ring', x: event.x, y: event.y, vx: 0, vy: 0, life: 0.28, max: 0.28, color: event.kind === 'frost' ? '#bfefff' : '#ffb15a', r: event.splash })
+        scorches.push({ x: event.x, y: event.y, r: Math.max(10, event.splash * 0.42), life: 7, max: 7, frost: event.kind === 'frost' })
+        if (scorches.length > 24) scorches.shift()
       }
     } else if (event.t === 'tracer') {
       bits.push({ kind: 'line', x: event.x1, y: event.y1, x2: event.x2, y2: event.y2, vx: 0, vy: 0, life: 0.12, max: 0.12, color: '#fff6d8' })
@@ -346,8 +95,12 @@ function tickBits(dt: number) {
     bit.y += bit.vy * dt
     bit.vy += bit.kind === 'spark' ? 20 * dt : 0
   }
-  while (bits.length > 220) bits.shift()
+  while (bits.length > 180) bits.shift()
   for (let i = bits.length - 1; i >= 0; i--) if (bits[i]!.life <= 0) bits.splice(i, 1)
+  for (let i = scorches.length - 1; i >= 0; i--) {
+    scorches[i]!.life -= dt
+    if (scorches[i]!.life <= 0) scorches.splice(i, 1)
+  }
   shake *= Math.max(0, 1 - dt * 6)
 }
 
@@ -484,7 +237,7 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
   const jy = shake > 0.2 ? (Math.random() - 0.5) * shake : 0
   ctx.save()
   ctx.setTransform(frame.dpr, 0, 0, frame.dpr, frame.dpr * jx, frame.dpr * jy)
-  const field = (PALETTES[match.level.biome] ?? PALETTES.meadow!).base
+  const field = fieldBase(match.level.biome, match.level.id)
   ctx.fillStyle = field
   ctx.fillRect(-20, -20, frame.viewW + 40, frame.viewH + 40)
   ctx.setTransform(
@@ -496,6 +249,25 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
     frame.dpr * (frame.oy + jy),
   )
   ctx.drawImage(bake(match), 0, 0)
+  ctx.save()
+  ctx.globalAlpha = 0.14
+  ctx.fillStyle = '#f4f7fb'
+  for (let i = 0; i < 4; i++) {
+    const x = ((view.time * 14 + i * 340) % (WORLD.w + 240)) - 120
+    const y = 50 + (i % 3) * 36
+    ctx.beginPath()
+    ctx.ellipse(x, y, 78, 18, 0, 0, Math.PI * 2)
+    ctx.ellipse(x + 30, y + 4, 48, 14, 0, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  ctx.restore()
+  for (const scorch of scorches) {
+    const a = Math.max(0, scorch.life / scorch.max)
+    ctx.fillStyle = scorch.frost ? `rgba(190, 230, 255, ${0.28 * a})` : `rgba(50, 36, 22, ${0.4 * a})`
+    ctx.beginPath()
+    ctx.ellipse(scorch.x, scorch.y, scorch.r, scorch.r * 0.62, 0.4, 0, Math.PI * 2)
+    ctx.fill()
+  }
 
   if (match.level.biome === 'creek') {
     ctx.strokeStyle = 'rgba(255,255,255,0.18)'
@@ -575,6 +347,7 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
     ctx.save()
     ctx.translate(enemy.x, enemy.y + bob)
     ctx.rotate(enemy.angle)
+    if (!enemy.kind.startsWith('boss')) ctx.scale(1.65, 1.65)
     drawCatUnit(ctx, enemy.kind, view.time + enemy.id, enemy.hitFlash, enemy.shield, enemy.maxShield)
     ctx.restore()
     if (enemy.hp < enemy.maxHp || enemy.shield < enemy.maxShield) {
@@ -666,9 +439,11 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
       ctx.arc(0, 0, 26, 0, Math.PI * 2)
       ctx.stroke()
     }
+    const rate = TOWERS[tower.kind].tiers[tower.tier].rate
+    const recoil = rate > 0 ? Math.min(1, tower.cooldown * rate) : 0
     ctx.save()
-    ctx.scale(1.35, 1.35)
-    drawTower(ctx, tower.kind, tower.tier, tower.angle, view.time + tower.id)
+    ctx.scale(2, 2)
+    drawTower(ctx, tower.kind, tower.tier, tower.angle, view.time + tower.id, recoil)
     ctx.restore()
     ctx.restore()
   }
@@ -680,8 +455,8 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
     ctx.save()
     ctx.globalAlpha = 0.55
     ctx.translate(at.x, at.y)
-    ctx.scale(1.35, 1.35)
-    drawTower(ctx, view.placing, 0, 0, view.time)
+    ctx.scale(2, 2)
+    drawTower(ctx, view.placing, 0, 0, view.time, 0)
     ctx.restore()
   }
 

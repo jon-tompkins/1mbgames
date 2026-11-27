@@ -603,19 +603,21 @@ export function paintScene(ctx: Ctx, scene: SceneId, time: number) {
 }
 
 function disc(ctx: Ctx, tier: 0 | 1 | 2, fill: string) {
-  ctx.fillStyle = 'rgba(0,0,0,0.22)'
+  ctx.fillStyle = 'rgba(20, 14, 8, 0.35)'
   ctx.beginPath()
-  ctx.ellipse(2, 10, 18, 8, 0, 0, Math.PI * 2)
+  ctx.ellipse(3, 8, 20, 8, 0, 0, Math.PI * 2)
   ctx.fill()
   ctx.beginPath()
   ctx.arc(0, 0, 16, 0, Math.PI * 2)
-  fillStroke(ctx, tier === 2 ? '#e7c27a' : tier === 1 ? '#c9a56a' : fill, '#4a301c', 2.5)
-  if (tier > 0) {
+  fillStroke(ctx, '#8d8478', '#3a342c', 3)
+  ctx.beginPath()
+  ctx.arc(0, 0, 11, 0, Math.PI * 2)
+  fillStroke(ctx, tier === 2 ? '#e7c27a' : tier === 1 ? '#c9a56a' : fill, '#2a241c', 2)
+  ctx.fillStyle = '#d7d0c4'
+  for (const [x, y] of [[-9, -6], [9, -6], [-9, 6], [9, 6]] as const) {
     ctx.beginPath()
-    ctx.arc(0, 0, 11, 0, Math.PI * 2)
-    ctx.strokeStyle = tier === 2 ? '#fff1c4' : '#f0d7a4'
-    ctx.lineWidth = 1.5
-    ctx.stroke()
+    ctx.arc(x, y, 1.4, 0, Math.PI * 2)
+    ctx.fill()
   }
 }
 
@@ -626,7 +628,7 @@ function barrel(ctx: Ctx, length: number, height: number, color: string, trim: s
   ctx.fillRect(length - 4, -height / 2 - 1, 4, height + 2)
 }
 
-export function drawTower(ctx: Ctx, kind: TowerId, tier: 0 | 1 | 2, angle: number, time: number) {
+export function drawTower(ctx: Ctx, kind: TowerId, tier: 0 | 1 | 2, angle: number, time: number, recoil = 0) {
   ctx.save()
   if (kind === 'press') {
     disc(ctx, tier, '#b88858')
@@ -682,7 +684,8 @@ export function drawTower(ctx: Ctx, kind: TowerId, tier: 0 | 1 | 2, angle: numbe
   disc(ctx, tier, base)
   ctx.save()
   ctx.rotate(angle)
-  const trim = tier === 2 ? '#ffe7a8' : tier === 1 ? '#e7c27a' : '#8a5a32'
+  ctx.translate(-recoil * 3.5, 0)
+  const trim = tier === 2 ? '#ffe7a8' : tier === 1 ? '#e7c27a' : '#c8b49a'
   if (kind === 'crumb') {
     barrel(ctx, 18 + tier * 3, 8, '#6e4a2c', trim)
     if (tier > 0) barrel(ctx, 14 + tier * 2, 4, '#8a5a32', trim)
@@ -787,7 +790,7 @@ export function drawCatUnit(
   const body = flash > 0 ? mix(def.tint, '#ffffff', 0.7) : def.tint
   const accent = def.accent
   ctx.save()
-  if (def.boss) ctx.scale(1.7, 1.7)
+  ctx.scale(def.boss ? 1.85 : 1.15, def.boss ? 1.85 : 1.15)
   const rig = def.rig
   if (rig === 'foot') {
     const step = Math.sin(time * 14) * 3
@@ -1050,25 +1053,35 @@ function ears(ctx: Ctx, x: number, y: number, color: string) {
 export function drawPad(ctx: Ctx, x: number, y: number, mode: 'idle' | 'go' | 'no' | 'hot', pulse: number) {
   ctx.save()
   ctx.translate(x, y)
-  ctx.fillStyle = 'rgba(0,0,0,0.18)'
+  ctx.fillStyle = 'rgba(20, 14, 8, 0.28)'
   ctx.beginPath()
-  ctx.ellipse(2, 6, 18, 8, 0, 0, Math.PI * 2)
+  ctx.ellipse(3, 8, 20, 8, 0, 0, Math.PI * 2)
   ctx.fill()
   ctx.beginPath()
-  ctx.arc(0, 0, 16, 0, Math.PI * 2)
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 - Math.PI / 8
+    const r = i % 2 === 0 ? 16 : 14
+    const px = Math.cos(a) * r
+    const py = Math.sin(a) * r
+    if (i === 0) ctx.moveTo(px, py)
+    else ctx.lineTo(px, py)
+  }
+  ctx.closePath()
   const hot = mode === 'hot' || mode === 'go'
-  ctx.fillStyle = mode === 'no' ? '#f0b0a8' : hot ? '#c8e6b0' : '#d9d0c2'
+  ctx.fillStyle = mode === 'no' ? '#c46a62' : '#b7aa9a'
   ctx.fill()
-  ctx.strokeStyle = mode === 'no' ? '#d64545' : mode === 'hot' ? '#3f8f32' : mode === 'go' ? '#6aaa4a' : '#8a7560'
-  ctx.lineWidth = mode === 'idle' ? 2 : 3
+  ctx.strokeStyle = mode === 'no' ? '#8a2820' : hot ? '#f0d48a' : '#6e6458'
+  ctx.lineWidth = mode === 'hot' ? 3 : 2
   ctx.stroke()
-  ctx.strokeStyle = hot ? `rgba(230, 177, 92, ${0.4 + pulse * 0.4})` : 'rgba(90,70,50,0.35)'
-  ctx.lineWidth = 1.5
-  ctx.setLineDash([3, 3])
-  ctx.beginPath()
-  ctx.arc(0, 0, 8, 0, Math.PI * 2)
-  ctx.stroke()
-  ctx.setLineDash([])
+  if (hot) {
+    ctx.strokeStyle = `rgba(240, 212, 138, ${0.35 + pulse * 0.45})`
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.arc(0, 0, 20, 0, Math.PI * 2)
+    ctx.stroke()
+  }
+  ctx.fillStyle = '#8d8478'
+  ctx.fillRect(-6, -2, 12, 4)
   ctx.restore()
 }
 

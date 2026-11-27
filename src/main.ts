@@ -13,8 +13,10 @@ import {
   getLevel,
   getLevels,
   targetClass,
+  useSkirmish,
   waveGroups,
 } from './game/content'
+import { makeSkirmish } from './game/skirmish'
 import { drawCatUnit, drawTower } from './game/draw'
 import {
   STEP,
@@ -227,11 +229,11 @@ function fitCanvas() {
 }
 
 const FIELD: Record<string, string> = {
-  meadow: '#74b84a',
-  barley: '#c6b24e',
-  creek: '#5ea84c',
-  yarn: '#8b8f68',
-  night: '#1b3c42',
+  meadow: '#5f9a3c',
+  barley: '#c2a44a',
+  creek: '#4c8a3e',
+  yarn: '#7c7a56',
+  night: '#163238',
 }
 
 const LOADOUT: { id: TowerId; need: number; short: string; role: string }[] = [
@@ -249,7 +251,8 @@ const LOADOUT: { id: TowerId; need: number; short: string; role: string }[] = [
 const ABILITY_NEED: Record<AbilityId, number> = { bomb: 1, glue: 2, drum: 3 }
 
 function fieldColor(): string {
-  return FIELD[match?.level.biome ?? 'meadow'] ?? '#74b84a'
+  if (match?.level.id === 'kite') return '#6eae52'
+  return FIELD[match?.level.biome ?? 'meadow'] ?? '#5f9a3c'
 }
 
 function isStandalone(): boolean {
@@ -364,7 +367,17 @@ function showTitle() {
 function showLevels() {
   closeModal()
   buildLevelGrid()
+  const open = save.unlocked > 1
+  must('skirmish').classList.toggle('hidden', !open)
   setScreen('levels')
+}
+
+function playSkirmish() {
+  const field = document.getElementById('seed')
+  const seed = (field instanceof HTMLInputElement ? field.value : '').trim() || 'whisker'
+  if (field instanceof HTMLInputElement) field.value = seed
+  useSkirmish(makeSkirmish(seed))
+  beginLevel('skirmish')
 }
 
 function perkRow(id: TowerId): TowerPerks {
@@ -541,6 +554,12 @@ function unlocksBetween(before: number, after: number): UnlockNote[] {
 let lastGain = 0
 
 function saveWin(index: number, stars: number): UnlockNote[] {
+  if (match?.level.id === 'skirmish') {
+    lastGain = stars
+    save.bank += stars
+    writeSave()
+    return []
+  }
   const before = save.unlocked
   save.stars[index] = Math.max(save.stars[index] ?? 0, stars)
   let gain = stars
@@ -591,6 +610,7 @@ function showResult(win: boolean, stars: number, levelIndex: number) {
     'The burrow barely looked up from its cheese.',
   ]
   must('result-quip').textContent = quips[win ? stars : 0] ?? quips[1]!
+  must('result-next').classList.toggle('hidden', match?.level.id === 'skirmish')
   const starsEl = must('result-stars')
   starsEl.innerHTML = ''
   for (let i = 1; i <= 3; i++) {
@@ -1074,8 +1094,9 @@ function updateHud() {
     toastEl.classList.add('hidden')
   }
 
-  const showInfo = !compact || Boolean(tower) || Boolean(placing)
-  infoPanel.classList.toggle('hidden', compact && !showInfo)
+  const showInfo = Boolean(tower) || Boolean(placing)
+  infoPanel.classList.toggle('hidden', !showInfo)
+  must('dock').classList.toggle('hidden', !showInfo)
   placeInfo()
 }
 
@@ -1173,9 +1194,14 @@ mustButton('result-retry').addEventListener('click', () => {
 })
 mustButton('result-map').addEventListener('click', showLevels)
 mustButton('result-next').addEventListener('click', () => {
-  if (!match) return
+  if (!match || match.level.id === 'skirmish') return
   const next = getLevels()[match.level.index + 1]
   if (next) beginLevel(next.id)
+})
+mustButton('seed-play').addEventListener('click', playSkirmish)
+mustButton('seed-random').addEventListener('click', () => {
+  const field = must('seed')
+  if (field instanceof HTMLInputElement) field.value = Math.random().toString(36).slice(2, 8)
 })
 
 for (const button of document.querySelectorAll<HTMLButtonElement>('.ab')) {
