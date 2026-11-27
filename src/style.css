@@ -574,23 +574,25 @@ html.compact #frame {
 html.compact .topbar {
   position: absolute;
   top: var(--safe-t);
-  left: var(--safe-l);
-  right: var(--safe-r);
-  height: var(--hud-h);
-  padding: 0 6px;
+  left: calc(var(--safe-l) + var(--rail));
+  right: calc(var(--safe-r) + var(--rail));
+  height: auto;
+  padding: 4px 4px 12px;
   display: flex;
-  align-items: center;
-  gap: 6px;
+  align-items: flex-start;
+  gap: 4px;
   z-index: 4;
-  background: linear-gradient(180deg, rgba(28, 18, 12, 0.97), rgba(28, 18, 12, 0.9));
+  background: linear-gradient(180deg, rgba(20, 14, 10, 0.55), rgba(20, 14, 10, 0));
+  pointer-events: none;
 }
 html.compact .stats { flex-shrink: 0; gap: 4px; }
 html.compact .stat {
-  font-size: 14px;
+  font-size: 13px;
   min-width: 0;
-  min-height: 36px;
-  padding: 0 8px;
+  min-height: 32px;
+  padding: 0 7px;
   box-shadow: none;
+  pointer-events: none;
 }
 html.compact .coin, html.compact .heart { width: 14px; height: 14px; }
 html.compact .waveblock {
@@ -635,7 +637,7 @@ html.compact #dock {
 html.compact #cards {
   position: absolute;
   z-index: 4;
-  top: var(--hud-top);
+  top: var(--safe-t);
   bottom: var(--safe-b);
   left: var(--safe-l);
   width: var(--rail);
@@ -643,54 +645,50 @@ html.compact #cards {
   flex-direction: column;
   justify-content: safe center;
   align-items: stretch;
-  gap: 4px;
+  gap: 2px;
   margin: 0;
-  padding: 4px;
+  padding: 2px;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
   pointer-events: auto;
-  background: linear-gradient(90deg, rgba(28, 18, 12, 0.97), rgba(28, 18, 12, 0.82));
+  scrollbar-width: thin;
+  background: linear-gradient(90deg, rgba(28, 18, 12, 0.94), rgba(28, 18, 12, 0.78));
 }
 html.compact .card {
   width: 100%;
-  min-height: 44px;
-  padding: 2px 2px 3px;
-  border-radius: 10px;
+  min-height: 40px;
+  padding: 1px 1px 2px;
+  border-radius: 8px;
   box-shadow: none;
 }
-html.compact .card canvas { height: 22px; }
-html.compact .card .nm {
-  font-size: 10px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
-}
-html.compact .card .pr { font-size: 11px; margin-top: 0; }
+html.compact .card canvas { height: 20px; }
+html.compact .card .nm { display: none; }
+html.compact .card .pr { font-size: 10px; margin-top: 0; }
 html.compact #abilities {
   position: absolute;
   z-index: 4;
-  top: var(--hud-top);
+  top: var(--safe-t);
   bottom: var(--safe-b);
   right: var(--safe-r);
   left: auto;
   width: var(--rail);
   margin: 0;
+  padding: 0;
   display: flex;
   flex-direction: column;
   justify-content: center;
   align-items: center;
   gap: 6px;
-  background: linear-gradient(270deg, rgba(28, 18, 12, 0.97), rgba(28, 18, 12, 0.82));
+  background: linear-gradient(270deg, rgba(28, 18, 12, 0.94), rgba(28, 18, 12, 0.78));
 }
 html.compact .ab {
-  width: 48px;
-  height: 48px;
-  min-width: 44px;
-  min-height: 44px;
-  border-radius: 12px;
+  width: 44px;
+  height: 44px;
+  min-width: 40px;
+  min-height: 40px;
+  border-radius: 10px;
   box-shadow: none;
 }
 html.compact .ab b { font-size: 11px; }
@@ -725,10 +723,14 @@ html.compact #btn-sell { min-height: 40px; font-size: 13px; padding: 6px 10px; }
 
 html.compact #bossbar { top: calc(var(--hud-top) + 4px); width: min(240px, 46vw); }
 html.compact #toast {
-  top: calc(var(--hud-top) + 8px);
-  max-width: min(420px, 70vw);
-  font-size: 13px;
-  padding: 6px 10px;
+  top: 44px;
+  left: calc(var(--safe-l) + var(--rail) + 8px);
+  right: auto;
+  transform: none;
+  max-width: 190px;
+  font-size: 12px;
+  padding: 4px 8px;
+  border-radius: 8px;
 }
 html.compact #banner { font-size: 28px; top: 38%; }
 

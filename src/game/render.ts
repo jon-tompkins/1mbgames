@@ -257,11 +257,6 @@ function bake(match: Match): HTMLCanvasElement {
     ctx.stroke()
   }
 
-  const vignette = ctx.createRadialGradient(640, 360, 220, 640, 380, 760)
-  vignette.addColorStop(0, 'rgba(0,0,0,0)')
-  vignette.addColorStop(1, 'rgba(0,0,0,0.2)')
-  ctx.fillStyle = vignette
-  ctx.fillRect(0, 0, WORLD.w, WORLD.h)
   baked.set(key, canvas)
   return canvas
 }
@@ -307,6 +302,83 @@ function tickBits(dt: number) {
   shake *= Math.max(0, 1 - dt * 6)
 }
 
+interface Frame {
+  dpr: number
+  viewW: number
+  viewH: number
+  scale: number
+  ox: number
+  oy: number
+}
+
+function frameOf(ctx: Ctx): Frame {
+  const viewW = Math.max(1, ctx.canvas.clientWidth)
+  const viewH = Math.max(1, ctx.canvas.clientHeight)
+  const dpr = ctx.canvas.width / viewW
+  const scale = Math.min(viewW / WORLD.w, viewH / WORLD.h) || 1
+  return {
+    dpr: Number.isFinite(dpr) && dpr > 0 ? dpr : 1,
+    viewW,
+    viewH,
+    scale,
+    ox: (viewW - WORLD.w * scale) / 2,
+    oy: (viewH - WORLD.h * scale) / 2,
+  }
+}
+
+export function screenToWorld(canvas: HTMLCanvasElement, clientX: number, clientY: number): Vec {
+  const rect = canvas.getBoundingClientRect()
+  const viewW = Math.max(1, rect.width)
+  const viewH = Math.max(1, rect.height)
+  const scale = Math.min(viewW / WORLD.w, viewH / WORLD.h) || 1
+  const ox = (viewW - WORLD.w * scale) / 2
+  const oy = (viewH - WORLD.h * scale) / 2
+  return {
+    x: (clientX - rect.left - ox) / scale,
+    y: (clientY - rect.top - oy) / scale,
+  }
+}
+
+function bleed(ctx: Ctx, source: CanvasImageSource, frame: Frame, sw: number, sh: number) {
+  const destX = frame.ox
+  const destY = frame.oy
+  const destW = sw * frame.scale
+  const destH = sh * frame.scale
+  const strip = 10
+  if (frame.ox > 0.5) {
+    ctx.drawImage(source, 0, 0, strip, sh, 0, destY, destX + 1, destH)
+    ctx.drawImage(source, sw - strip, 0, strip, sh, destX + destW - 1, destY, frame.viewW - destX - destW + 1, destH)
+  }
+  if (frame.oy > 0.5) {
+    ctx.drawImage(source, 0, 0, sw, strip, destX, 0, destW, destY + 1)
+    ctx.drawImage(source, 0, sh - strip, sw, strip, destX, destY + destH - 1, destW, frame.viewH - destY - destH + 1)
+  }
+  if (frame.ox > 0.5 && frame.oy > 0.5) {
+    ctx.drawImage(source, 0, 0, strip, strip, 0, 0, destX + 1, destY + 1)
+    ctx.drawImage(source, sw - strip, 0, strip, strip, destX + destW - 1, 0, frame.viewW - destX - destW + 1, destY + 1)
+    ctx.drawImage(source, 0, sh - strip, strip, strip, 0, destY + destH - 1, destX + 1, frame.viewH - destY - destH + 1)
+    ctx.drawImage(source, sw - strip, sh - strip, strip, strip, destX + destW - 1, destY + destH - 1, frame.viewW - destX - destW + 1, frame.viewH - destY - destH + 1)
+  }
+  ctx.drawImage(source, destX, destY, destW, destH)
+}
+
+const sceneBuf = document.createElement('canvas')
+sceneBuf.width = WORLD.w
+sceneBuf.height = WORLD.h
+
+function presentScene(ctx: Ctx, scene: SceneId, time: number, draw?: (ctx: Ctx) => void) {
+  const buffer = sceneBuf.getContext('2d')
+  if (!buffer) return
+  buffer.setTransform(1, 0, 0, 1, 0, 0)
+  paintScene(buffer, scene, time)
+  draw?.(buffer)
+  const frame = frameOf(ctx)
+  ctx.save()
+  ctx.setTransform(frame.dpr, 0, 0, frame.dpr, 0, 0)
+  bleed(ctx, sceneBuf, frame, WORLD.w, WORLD.h)
+  ctx.restore()
+}
+
 export interface PlayView {
   match: Match
   hover: Vec | null
@@ -322,9 +394,20 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
   const { match } = view
   spawnBits(match)
   tickBits(view.paused ? 0 : view.simDt)
+  const frame = frameOf(ctx)
+  const jx = shake > 0.2 ? (Math.random() - 0.5) * shake : 0
+  const jy = shake > 0.2 ? (Math.random() - 0.5) * shake : 0
   ctx.save()
-  if (shake > 0.2) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake)
-  ctx.drawImage(bake(match), 0, 0)
+  ctx.setTransform(frame.dpr, 0, 0, frame.dpr, frame.dpr * jx, frame.dpr * jy)
+  bleed(ctx, bake(match), frame, WORLD.w, WORLD.h)
+  ctx.setTransform(
+    frame.dpr * frame.scale,
+    0,
+    0,
+    frame.dpr * frame.scale,
+    frame.dpr * (frame.ox + jx),
+    frame.dpr * (frame.oy + jy),
+  )
 
   if (match.level.biome === 'creek') {
     ctx.strokeStyle = 'rgba(255,255,255,0.18)'
@@ -563,31 +646,33 @@ function rangeCircle(view: PlayView): { x: number; y: number; r: number; bad: bo
 }
 
 export function renderScene(ctx: Ctx, scene: SceneId, time: number, cue?: Cue) {
-  paintScene(ctx, scene, time)
-  if (!cue) return
-  if (cue.left) drawActor(ctx, cue.left.id, cue.left.emote, 250, 500, cue.left.id === 'pip' ? 1.05 : 1.2, false, time)
-  if (cue.right) drawActor(ctx, cue.right.id, cue.right.emote, 1040, 500, cue.right.id === 'purr' ? 1.28 : 1.15, true, time)
+  presentScene(ctx, scene, time, (buffer) => {
+    if (!cue) return
+    if (cue.left) drawActor(buffer, cue.left.id, cue.left.emote, 250, 500, cue.left.id === 'pip' ? 1.05 : 1.2, false, time)
+    if (cue.right) drawActor(buffer, cue.right.id, cue.right.emote, 1040, 500, cue.right.id === 'purr' ? 1.28 : 1.15, true, time)
+  })
 }
 
 export function renderTitle(ctx: Ctx, time: number) {
-  paintScene(ctx, 'village', time)
-  ctx.fillStyle = '#c62828'
-  for (let i = 0; i < 6; i++) {
-    const x = 1088 + i * 22 + Math.sin(time + i) * 1.5
-    const y = 455 + (i % 2) * 5
-    ctx.fillRect(x, y, 3, 14)
-    ctx.beginPath()
-    ctx.moveTo(x, y)
-    ctx.lineTo(x + 9, y + 4)
-    ctx.lineTo(x, y + 8)
-    ctx.fill()
-  }
-  drawActor(ctx, 'brie', 'shout', 860, 520, 1.45, false, time)
-  drawActor(ctx, 'pip', 'worry', 700, 545, 1.05, false, time + 1)
+  presentScene(ctx, 'village', time, (buffer) => {
+    buffer.fillStyle = '#c62828'
+    for (let i = 0; i < 6; i++) {
+      const x = 1088 + i * 22 + Math.sin(time + i) * 1.5
+      const y = 455 + (i % 2) * 5
+      buffer.fillRect(x, y, 3, 14)
+      buffer.beginPath()
+      buffer.moveTo(x, y)
+      buffer.lineTo(x + 9, y + 4)
+      buffer.lineTo(x, y + 8)
+      buffer.fill()
+    }
+    drawActor(buffer, 'brie', 'shout', 860, 520, 1.45, false, time)
+    drawActor(buffer, 'pip', 'worry', 700, 545, 1.05, false, time + 1)
+  })
 }
 
 export function renderBackdrop(ctx: Ctx, scene: SceneId, time: number) {
-  paintScene(ctx, scene, time)
+  presentScene(ctx, scene, time)
 }
 
 export function paintThumb(canvas: HTMLCanvasElement, levelId: string, source: HTMLCanvasElement) {

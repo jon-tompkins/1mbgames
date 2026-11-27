@@ -33,7 +33,7 @@ import {
   useAbility,
 } from './game/engine'
 import { dist2, WORLD, type Vec } from './game/geom'
-import { enemyLabel, mapCanvas, renderBackdrop, renderPlay, renderScene, renderTitle } from './game/render'
+import { enemyLabel, mapCanvas, renderBackdrop, renderPlay, renderScene, renderTitle, screenToWorld } from './game/render'
 import type { AbilityId, Cue, Match, TowerId } from './game/types'
 
 const params = new URLSearchParams(location.search)
@@ -152,9 +152,10 @@ function writeSave() {
 
 function fitCanvas() {
   const dpr = Math.min(2, window.devicePixelRatio || 1)
-  canvas.width = WORLD.w * dpr
-  canvas.height = WORLD.h * dpr
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  const viewW = Math.max(1, canvas.clientWidth)
+  const viewH = Math.max(1, canvas.clientHeight)
+  canvas.width = Math.round(viewW * dpr)
+  canvas.height = Math.round(viewH * dpr)
 }
 
 function readSafe() {
@@ -197,51 +198,29 @@ function layout() {
     canvas.style.top = '0'
     canvas.style.width = '100%'
     canvas.style.height = '100%'
+    fitCanvas()
     placeInfo()
     return
   }
 
-  const hud = 48
-  const minRail = 52
-  const top = safe.top
-  const availH = Math.max(120, h - top - hud - safe.bottom)
-  const availW = Math.max(160, w - safe.left - safe.right)
-  let canvasH = availH
-  let canvasW = canvasH * (16 / 9)
-  let rail = (availW - canvasW) / 2
-  if (rail < minRail) {
-    rail = Math.min(minRail, availW / 4)
-    canvasW = availW - rail * 2
-    canvasH = Math.min(availH, canvasW * (9 / 16))
-    canvasW = canvasH * (16 / 9)
-    rail = (availW - canvasW) / 2
-  }
+  const rail = 48
   const root = document.documentElement
-  root.style.setProperty('--hud-h', `${hud}px`)
-  root.style.setProperty('--hud-top', `${top + hud}px`)
+  root.style.setProperty('--hud-h', 'auto')
+  root.style.setProperty('--hud-top', `${safe.top}px`)
   root.style.setProperty('--rail', `${rail}px`)
   frame.style.width = '100%'
   frame.style.height = '100%'
   frame.style.borderRadius = '0'
 
-  const stageX = safe.left + rail
-  const stageY = top + hud
-  const stageW = availW - rail * 2
-  const stageH = availH
-  let viewW = canvasW
-  let viewH = canvasH
-  let viewX = stageX + (stageW - viewW) / 2
-  let viewY = stageY
-  if (screen !== 'play') {
-    viewH = Math.min(h - safe.top - safe.bottom, (w - safe.left - safe.right) * (9 / 16))
-    viewW = viewH * (16 / 9)
-    viewX = safe.left + (w - safe.left - safe.right - viewW) / 2
-    viewY = safe.top + (h - safe.top - safe.bottom - viewH) / 2
-  }
+  const viewX = screen === 'play' ? safe.left + rail : safe.left
+  const viewY = safe.top
+  const viewW = Math.max(80, w - viewX - (screen === 'play' ? safe.right + rail : safe.right))
+  const viewH = Math.max(80, h - safe.top - safe.bottom)
   canvas.style.left = `${viewX}px`
   canvas.style.top = `${viewY}px`
   canvas.style.width = `${viewW}px`
   canvas.style.height = `${viewH}px`
+  fitCanvas()
   placeInfo()
 }
 
@@ -332,6 +311,9 @@ function startLevel(id: string) {
   previewSig = ''
   restartArmed = false
   setScreen('play')
+  if (document.documentElement.classList.contains('compact') && match.level.index === 0) {
+    toast('Tap a tower, then a pad', 2800)
+  }
   show('pause-layer', false)
   updateHud()
 }
@@ -390,17 +372,13 @@ function showResult(win: boolean, stars: number, levelIndex: number) {
 }
 
 function worldPoint(event: PointerEvent): Vec {
-  const rect = canvas.getBoundingClientRect()
-  return {
-    x: ((event.clientX - rect.left) / rect.width) * WORLD.w,
-    y: ((event.clientY - rect.top) / rect.height) * WORLD.h,
-  }
+  return screenToWorld(canvas, event.clientX, event.clientY)
 }
 
 function hitWorld(cssRadius: number, floor: number): number {
   const rect = canvas.getBoundingClientRect()
-  const fromCss = rect.width > 0 ? (cssRadius / rect.width) * WORLD.w : floor
-  return Math.max(floor, fromCss)
+  const scale = Math.min(rect.width / WORLD.w, rect.height / WORLD.h) || 1
+  return Math.max(floor, cssRadius / scale)
 }
 
 function slotAt(p: Vec): number | null {
@@ -433,10 +411,10 @@ function towerAt(p: Vec): number | null {
   return best
 }
 
-function toast(text: string) {
+function toast(text: string, ms = 2400) {
   toastEl.textContent = text
   toastEl.classList.remove('hidden')
-  toastUntil = performance.now() + 2400
+  toastUntil = performance.now() + ms
 }
 
 function showBanner(text: string, boss = false) {
@@ -791,9 +769,7 @@ function updateHud() {
     toastEl.classList.add('hidden')
   }
 
-  const tutorial =
-    match.level.index === 0 && match.phase === 'prep' && (match.towers.length === 0 || !placing)
-  const showInfo = !compact || Boolean(tower) || Boolean(placing) || Boolean(arming) || tutorial
+  const showInfo = !compact || Boolean(tower)
   infoPanel.classList.toggle('hidden', compact && !showInfo)
   placeInfo()
 }
@@ -810,10 +786,9 @@ function placeInfo() {
   }
   const crect = canvas.getBoundingClientRect()
   const frect = frame.getBoundingClientRect()
-  const width = Math.min(crect.width - 16, 420)
-  infoPanel.style.width = `${width}px`
-  infoPanel.style.maxWidth = `${width}px`
-  infoPanel.style.left = `${crect.left - frect.left + (crect.width - width) / 2}px`
+  infoPanel.style.width = 'max-content'
+  infoPanel.style.maxWidth = `${Math.min(crect.width - 12, 320)}px`
+  infoPanel.style.left = `${crect.left - frect.left + crect.width / 2}px`
   infoPanel.style.top = `${crect.bottom - frect.top - 8}px`
   infoPanel.style.transform = 'translateY(-100%)'
 }
