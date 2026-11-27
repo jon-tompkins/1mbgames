@@ -41,6 +41,7 @@ const botOn = params.get('bot') === '1'
 const skipStory = params.get('skip') === '1'
 
 const sfx = new Sfx()
+const app = must('app')
 const frame = must('frame')
 const canvas = mustCanvas('view')
 const ctx: CanvasRenderingContext2D =
@@ -89,6 +90,7 @@ const levelNameEl = must('level-name')
 const waveLabelEl = must('wave-label')
 const previewEl = must('preview')
 const callBtn = mustButton('call-wave')
+const infoPanel = must('dock-info')
 const infoTitle = must('info-title')
 const infoStats = must('info-stats')
 const infoActions = must('info-actions')
@@ -155,6 +157,94 @@ function fitCanvas() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
 }
 
+function readSafe() {
+  const cs = getComputedStyle(document.documentElement)
+  const n = (name: string) => {
+    const raw = cs.getPropertyValue(name).trim()
+    const value = parseFloat(raw)
+    return Number.isFinite(value) ? value : 0
+  }
+  return { top: n('--safe-t'), right: n('--safe-r'), bottom: n('--safe-b'), left: n('--safe-l') }
+}
+
+function layout() {
+  const vv = window.visualViewport
+  const w = vv?.width ?? window.innerWidth
+  const h = vv?.height ?? window.innerHeight
+  const ox = vv?.offsetLeft ?? 0
+  const oy = vv?.offsetTop ?? 0
+  app.style.position = 'fixed'
+  app.style.left = '0'
+  app.style.top = '0'
+  app.style.transform = `translate(${ox}px, ${oy}px)`
+  app.style.width = `${w}px`
+  app.style.height = `${h}px`
+
+  const coarse = window.matchMedia('(pointer: coarse)').matches
+  const portrait = coarse && h > w && Math.min(w, h) <= 540
+  const compact = !portrait && h <= 520 && w > h
+  document.documentElement.classList.toggle('portrait-phone', portrait)
+  document.documentElement.classList.toggle('compact', compact)
+
+  const safe = readSafe()
+  if (!compact) {
+    const frameW = Math.min(w, h * (16 / 9))
+    const frameH = frameW * (9 / 16)
+    frame.style.width = `${frameW}px`
+    frame.style.height = `${frameH}px`
+    frame.style.borderRadius = ''
+    canvas.style.left = '0'
+    canvas.style.top = '0'
+    canvas.style.width = '100%'
+    canvas.style.height = '100%'
+    placeInfo()
+    return
+  }
+
+  const hud = 48
+  const minRail = 52
+  const top = safe.top
+  const availH = Math.max(120, h - top - hud - safe.bottom)
+  const availW = Math.max(160, w - safe.left - safe.right)
+  let canvasH = availH
+  let canvasW = canvasH * (16 / 9)
+  let rail = (availW - canvasW) / 2
+  if (rail < minRail) {
+    rail = Math.min(minRail, availW / 4)
+    canvasW = availW - rail * 2
+    canvasH = Math.min(availH, canvasW * (9 / 16))
+    canvasW = canvasH * (16 / 9)
+    rail = (availW - canvasW) / 2
+  }
+  const root = document.documentElement
+  root.style.setProperty('--hud-h', `${hud}px`)
+  root.style.setProperty('--hud-top', `${top + hud}px`)
+  root.style.setProperty('--rail', `${rail}px`)
+  frame.style.width = '100%'
+  frame.style.height = '100%'
+  frame.style.borderRadius = '0'
+
+  const stageX = safe.left + rail
+  const stageY = top + hud
+  const stageW = availW - rail * 2
+  const stageH = availH
+  let viewW = canvasW
+  let viewH = canvasH
+  let viewX = stageX + (stageW - viewW) / 2
+  let viewY = stageY
+  if (screen !== 'play') {
+    viewH = Math.min(h - safe.top - safe.bottom, (w - safe.left - safe.right) * (9 / 16))
+    viewW = viewH * (16 / 9)
+    viewX = safe.left + (w - safe.left - safe.right - viewW) / 2
+    viewY = safe.top + (h - safe.top - safe.bottom - viewH) / 2
+  }
+  canvas.style.left = `${viewX}px`
+  canvas.style.top = `${viewY}px`
+  canvas.style.width = `${viewW}px`
+  canvas.style.height = `${viewH}px`
+  placeInfo()
+}
+
 function show(id: string, on: boolean) {
   must(id).classList.toggle('hidden', !on)
 }
@@ -166,6 +256,7 @@ function setScreen(next: Screen) {
   show('cutscene', next === 'cutscene')
   show('result', next === 'result')
   show('hud', next === 'play')
+  layout()
   if (next !== 'play') {
     paused = false
     show('pause-layer', false)
@@ -306,10 +397,17 @@ function worldPoint(event: PointerEvent): Vec {
   }
 }
 
+function hitWorld(cssRadius: number, floor: number): number {
+  const rect = canvas.getBoundingClientRect()
+  const fromCss = rect.width > 0 ? (cssRadius / rect.width) * WORLD.w : floor
+  return Math.max(floor, fromCss)
+}
+
 function slotAt(p: Vec): number | null {
   if (!match) return null
+  const reach = hitWorld(22, 36)
   let best = -1
-  let bestD = 32 * 32
+  let bestD = reach * reach
   match.level.slots.forEach((slot, index) => {
     const d = dist2(p, slot)
     if (d < bestD) {
@@ -322,8 +420,9 @@ function slotAt(p: Vec): number | null {
 
 function towerAt(p: Vec): number | null {
   if (!match) return null
+  const reach = hitWorld(22, 34)
   let best: number | null = null
-  let bestD = 30 * 30
+  let bestD = reach * reach
   for (const tower of match.towers) {
     const d = dist2(p, tower)
     if (d < bestD) {
@@ -375,7 +474,7 @@ function onMap(p: Vec) {
     placing = null
     return
   }
-  if (slot != null && !placing) toast('Pick a tower along the bottom first.')
+  if (slot != null && !placing) toast('Pick a tower first.')
   selected = null
   placing = null
 }
@@ -494,6 +593,7 @@ function buildCards() {
     button.type = 'button'
     button.className = 'card'
     button.dataset.tower = id
+    button.title = def.name
     const icon = document.createElement('canvas')
     icon.width = 120
     icon.height = 72
@@ -564,13 +664,22 @@ function updateHud() {
   const shownWave = match.phase === 'prep' ? 1 : Math.min(match.level.waves.length, Math.max(1, match.waveIndex + 1))
   waveLabelEl.textContent = `${shownWave}/${match.level.waves.length}`
 
+  const compact = document.documentElement.classList.contains('compact')
   const preview = callPreview(match)
-  callBtn.textContent = preview.label
   callBtn.disabled = !preview.enabled
+  if (compact) {
+    if (!preview.enabled) callBtn.textContent = 'Wait'
+    else if (match.phase === 'prep') callBtn.textContent = 'Start'
+    else callBtn.textContent = preview.bonus ? `+${preview.bonus}` : 'Next'
+    callBtn.title = preview.label
+  } else {
+    callBtn.textContent = preview.label
+    callBtn.title = preview.label
+  }
 
   const next = nextWaveIndex(match)
   const wave = match.level.waves[next]
-  const sig = `${match.phase}:${next}:${wave ? waveGroups(wave).map((g) => g.kind + g.count).join('.') : ''}`
+  const sig = `${compact}:${match.phase}:${next}:${wave ? waveGroups(wave).map((g) => g.kind + g.count).join('.') : ''}`
   if (sig !== previewSig && wave) {
     previewSig = sig
     previewEl.innerHTML = ''
@@ -593,7 +702,7 @@ function updateHud() {
         drawCatUnit(ictx, group.kind, 0, 0, 0, ENEMIES[group.kind].shield)
       }
       const count = document.createElement('span')
-      count.textContent = `${group.count} ${enemyLabel(group.kind)}`
+      count.textContent = compact ? String(group.count) : `${group.count} ${enemyLabel(group.kind)}`
       pip.append(icon, count)
       previewEl.appendChild(pip)
     }
@@ -614,11 +723,13 @@ function updateHud() {
     if (tower.kind === 'press') infoStats.textContent = `${stats.gold} crumbs every ${stats.goldEvery}s`
     else if (tower.kind === 'banner') infoStats.textContent = `+${Math.round(stats.buffDmg * 100)}% damage in the ring`
     else {
-      const notes = [`${Math.round(stats.damage)} dmg`, `${stats.rate.toFixed(1)}/s`, `range ${Math.round(stats.range)}`]
-      if (!def.air) notes.push('ground only')
-      if (stats.splash > 0) notes.push('splash')
-      if (stats.slow > 0) notes.push('slows')
-      if (stats.pierce > 0) notes.push('punches armor')
+      const notes = compact
+        ? [`${Math.round(stats.damage)} dmg`, `${stats.rate.toFixed(1)}/s`]
+        : [`${Math.round(stats.damage)} dmg`, `${stats.rate.toFixed(1)}/s`, `range ${Math.round(stats.range)}`]
+      if (!compact && !def.air) notes.push('ground only')
+      if (!compact && stats.splash > 0) notes.push('splash')
+      if (!compact && stats.slow > 0) notes.push('slows')
+      if (!compact && stats.pierce > 0) notes.push('punches armor')
       infoStats.textContent = notes.join(' · ')
     }
     infoActions.classList.remove('hidden')
@@ -627,16 +738,16 @@ function updateHud() {
     btnSell.textContent = `Sell +${sellRefund(tower)}`
   } else if (placing) {
     const def = TOWERS[placing]
-    infoTitle.textContent = def.name
-    infoStats.textContent = def.blurb
+    infoTitle.textContent = compact ? `${def.name} — tap a pad` : def.name
+    infoStats.textContent = compact ? '' : def.blurb
     infoActions.classList.add('hidden')
   } else if (match.level.index === 0 && match.phase === 'prep' && match.towers.length === 0) {
-    infoTitle.textContent = 'Stone pads only'
-    infoStats.textContent = 'Pick a tower below, then tap a pad on the grass.'
+    infoTitle.textContent = compact ? 'Tap a tower, then a pad' : 'Stone pads only'
+    infoStats.textContent = compact ? '' : 'Pick a tower below, then tap a pad on the grass.'
     infoActions.classList.add('hidden')
   } else if (match.level.index === 0 && match.phase === 'prep') {
-    infoTitle.textContent = 'Ready when you are'
-    infoStats.textContent = 'Call the wave. Calling later waves early pays a few extra crumbs.'
+    infoTitle.textContent = compact ? 'Tap Start when ready' : 'Ready when you are'
+    infoStats.textContent = compact ? '' : 'Call the wave. Calling later waves early pays a few extra crumbs.'
     infoActions.classList.add('hidden')
   } else if (arming) {
     infoTitle.textContent = ABILITIES[arming].name
@@ -679,6 +790,32 @@ function updateHud() {
   } else if (performance.now() > toastUntil) {
     toastEl.classList.add('hidden')
   }
+
+  const tutorial =
+    match.level.index === 0 && match.phase === 'prep' && (match.towers.length === 0 || !placing)
+  const showInfo = !compact || Boolean(tower) || Boolean(placing) || Boolean(arming) || tutorial
+  infoPanel.classList.toggle('hidden', compact && !showInfo)
+  placeInfo()
+}
+
+function placeInfo() {
+  const compact = document.documentElement.classList.contains('compact')
+  if (!compact || screen !== 'play' || infoPanel.classList.contains('hidden')) {
+    infoPanel.style.left = ''
+    infoPanel.style.top = ''
+    infoPanel.style.width = ''
+    infoPanel.style.maxWidth = ''
+    infoPanel.style.transform = ''
+    return
+  }
+  const crect = canvas.getBoundingClientRect()
+  const frect = frame.getBoundingClientRect()
+  const width = Math.min(crect.width - 16, 420)
+  infoPanel.style.width = `${width}px`
+  infoPanel.style.maxWidth = `${width}px`
+  infoPanel.style.left = `${crect.left - frect.left + (crect.width - width) / 2}px`
+  infoPanel.style.top = `${crect.bottom - frect.top - 8}px`
+  infoPanel.style.transform = 'translateY(-100%)'
 }
 
 function watchOutcome() {
@@ -900,9 +1037,46 @@ function frameLoop(now: number) {
   requestAnimationFrame(frameLoop)
 }
 
+const fullBtn = mustButton('full')
+const canFullscreen = typeof document.documentElement.requestFullscreen === 'function'
+function syncFullscreen() {
+  const coarse = window.matchMedia('(pointer: coarse)').matches
+  const short = document.documentElement.classList.contains('compact')
+  fullBtn.classList.toggle('hidden', !(canFullscreen && (coarse || short)))
+  fullBtn.textContent = document.fullscreenElement ? '↙' : '⛶'
+}
+fullBtn.addEventListener('click', () => {
+  const root = document.documentElement
+  if (!root.requestFullscreen) return
+  if (document.fullscreenElement) void document.exitFullscreen()
+  else void root.requestFullscreen().catch(() => undefined)
+})
+document.addEventListener('fullscreenchange', syncFullscreen)
+document.addEventListener('gesturestart', (event) => {
+  event.preventDefault()
+})
+
 buildCards()
+layout()
 fitCanvas()
-window.addEventListener('resize', fitCanvas)
+syncFullscreen()
+window.addEventListener('resize', () => {
+  layout()
+  fitCanvas()
+  syncFullscreen()
+})
+window.visualViewport?.addEventListener('resize', () => {
+  layout()
+  fitCanvas()
+  syncFullscreen()
+})
+window.visualViewport?.addEventListener('scroll', layout)
+window.addEventListener('orientationchange', () => {
+  window.setTimeout(() => {
+    layout()
+    fitCanvas()
+  }, 60)
+})
 mustButton('mute').textContent = sfx.muted ? '✕' : '♪'
 mustButton('mute').setAttribute('aria-pressed', sfx.muted ? 'true' : 'false')
 const jump = params.get('level')

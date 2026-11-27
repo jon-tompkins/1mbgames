@@ -11,6 +11,8 @@ npm run dev
 
 Open [http://127.0.0.1:8734](http://127.0.0.1:8734).
 
+On a phone, play in landscape. Portrait shows a turn-sideways prompt. Short landscape screens move the towers to a left rail and the abilities to the right, so the map and the buttons stay inside the visible area (including the iPhone Safari toolbar). Add it to the home screen for a fullscreen icon; Android can also use the fullscreen button.
+
 Or build one file and open it:
 
 ```bash

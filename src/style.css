@@ -4,6 +4,13 @@
   font-family: Fredoka, "Trebuchet MS", "Segoe UI", sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --hud-h: 48px;
+  --hud-top: 48px;
+  --rail: 56px;
 }
 
 * { box-sizing: border-box; }
@@ -11,33 +18,51 @@
 html, body {
   margin: 0;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
+  overscroll-behavior: none;
   background:
     radial-gradient(circle at 15% 0%, #3c2a1c 0%, transparent 42%),
     radial-gradient(circle at 90% 100%, #2a2118 0%, transparent 36%),
     #14110e;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: none;
 }
 
 button, input { font-family: inherit; }
 
 #app {
+  position: fixed;
+  inset: 0;
+  width: 100%;
   height: 100%;
+  height: 100dvh;
   display: grid;
   place-items: center;
+  overflow: hidden;
+  touch-action: none;
 }
 
 #frame {
   position: relative;
-  width: min(100vw, calc(100vh * 16 / 9));
+  width: min(100vw, calc(100dvh * 16 / 9));
+  height: min(100dvh, calc(100vw * 9 / 16));
   aspect-ratio: 16 / 9;
   container-type: size;
   background: #1b140f;
   overflow: hidden;
   box-shadow: 0 24px 80px rgba(0, 0, 0, 0.45);
   border-radius: 18px;
+  touch-action: none;
 }
 
 #view {
+  position: absolute;
+  left: 0;
+  top: 0;
   width: 100%;
   height: 100%;
   display: block;
@@ -51,8 +76,11 @@ button, input { font-family: inherit; }
   inset: 0;
 }
 
-#hud { pointer-events: none; }
-#hud button, #dock, #abilities { pointer-events: auto; }
+#hud { z-index: 2; pointer-events: none; }
+.overlay { z-index: 3; }
+#pause-layer, #modal { z-index: 5; }
+#hud button, #dock, #abilities, #dock-info { pointer-events: auto; }
+button { touch-action: manipulation; }
 
 .topbar {
   pointer-events: none;
@@ -516,3 +544,248 @@ kbd {
 }
 
 #frame.cross #view { cursor: crosshair; }
+
+#rotate {
+  display: none;
+  position: absolute;
+  inset: 0;
+  z-index: 80;
+  background:
+    radial-gradient(circle at 50% 20%, #3c2a1c, transparent 46%),
+    #1b140f;
+  color: #fff6e4;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px;
+}
+#rotate h2 { margin: 8px 0; font-size: 32px; }
+#rotate p { margin: 0; font-size: 16px; color: #f0ddb8; }
+html.portrait-phone #rotate { display: flex; }
+
+html.compact #frame {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  box-shadow: none;
+  aspect-ratio: auto;
+}
+
+html.compact .topbar {
+  position: absolute;
+  top: var(--safe-t);
+  left: var(--safe-l);
+  right: var(--safe-r);
+  height: var(--hud-h);
+  padding: 0 6px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  z-index: 4;
+  background: linear-gradient(180deg, rgba(28, 18, 12, 0.97), rgba(28, 18, 12, 0.9));
+}
+html.compact .stats { flex-shrink: 0; gap: 4px; }
+html.compact .stat {
+  font-size: 14px;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0 8px;
+  box-shadow: none;
+}
+html.compact .coin, html.compact .heart { width: 14px; height: 14px; }
+html.compact .waveblock {
+  flex-direction: row;
+  align-items: center;
+  min-width: 0;
+  flex: 1;
+  gap: 6px;
+}
+html.compact #level-name { display: none; }
+html.compact #wave-label { font-size: 16px; text-shadow: none; }
+html.compact #preview {
+  min-height: 0;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  justify-content: flex-start;
+  scrollbar-width: none;
+}
+html.compact #preview::-webkit-scrollbar { display: none; }
+html.compact .pip { font-size: 12px; padding: 2px 6px; flex-shrink: 0; }
+html.compact .pip canvas { width: 20px; height: 16px; }
+html.compact .controls { flex-shrink: 0; gap: 4px; }
+html.compact .controls button,
+html.compact #call-wave,
+html.compact .btn {
+  min-width: 40px;
+  min-height: 40px;
+  font-size: 14px;
+}
+html.compact .controls button { width: 40px; height: 40px; border-radius: 10px; }
+html.compact #call-wave { width: auto; height: 40px; padding: 0 12px; }
+
+html.compact #dock {
+  display: contents;
+  background: none;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+  pointer-events: none;
+}
+html.compact #cards {
+  position: absolute;
+  z-index: 4;
+  top: var(--hud-top);
+  bottom: var(--safe-b);
+  left: var(--safe-l);
+  width: var(--rail);
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  align-items: stretch;
+  gap: 4px;
+  margin: 0;
+  padding: 4px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  pointer-events: auto;
+  background: linear-gradient(90deg, rgba(28, 18, 12, 0.97), rgba(28, 18, 12, 0.82));
+}
+html.compact .card {
+  width: 100%;
+  min-height: 44px;
+  padding: 2px 2px 3px;
+  border-radius: 10px;
+  box-shadow: none;
+}
+html.compact .card canvas { height: 22px; }
+html.compact .card .nm {
+  font-size: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+html.compact .card .pr { font-size: 11px; margin-top: 0; }
+html.compact #abilities {
+  position: absolute;
+  z-index: 4;
+  top: var(--hud-top);
+  bottom: var(--safe-b);
+  right: var(--safe-r);
+  left: auto;
+  width: var(--rail);
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  background: linear-gradient(270deg, rgba(28, 18, 12, 0.97), rgba(28, 18, 12, 0.82));
+}
+html.compact .ab {
+  width: 48px;
+  height: 48px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 12px;
+  box-shadow: none;
+}
+html.compact .ab b { font-size: 11px; }
+html.compact .ab small { font-size: 10px; }
+
+html.compact #dock-info {
+  position: absolute;
+  z-index: 6;
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-flow: row nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 4px 8px;
+  border-radius: 12px;
+  background: rgba(28, 18, 12, 0.94);
+  border: 2px solid rgba(230, 190, 120, 0.55);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.35);
+  pointer-events: auto;
+}
+html.compact #dock-info > div:first-child { min-width: 0; }
+html.compact #info-title, html.compact #info-stats { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.compact #dock-info.hidden { display: none !important; }
+html.compact #info-title { font-size: 13px; }
+html.compact #info-stats { display: inline; font-size: 12px; }
+html.compact #info-actions { gap: 6px; }
+html.compact #btn-up,
+html.compact #btn-sell { min-height: 40px; font-size: 13px; padding: 6px 10px; }
+
+html.compact #bossbar { top: calc(var(--hud-top) + 4px); width: min(240px, 46vw); }
+html.compact #toast {
+  top: calc(var(--hud-top) + 8px);
+  max-width: min(420px, 70vw);
+  font-size: 13px;
+  padding: 6px 10px;
+}
+html.compact #banner { font-size: 28px; top: 38%; }
+
+html.compact .title-card {
+  margin: auto auto auto max(12px, var(--safe-l));
+  width: min(420px, 72%);
+  padding: 12px 14px;
+}
+html.compact .title-card h1 { font-size: clamp(28px, 9cqh, 48px); }
+html.compact .tag { font-size: 14px; margin: 6px 0 10px; }
+html.compact .eyebrow { font-size: 11px; }
+
+html.compact #levels {
+  padding: 44px 8px 8px;
+  gap: 6px;
+  justify-content: center;
+}
+html.compact .levels-head h2 { font-size: 22px; }
+html.compact .levels-head p { font-size: 12px; }
+html.compact #back-title { top: max(6px, var(--safe-t)); left: max(6px, var(--safe-l)); min-height: 40px; }
+html.compact .level-grid { width: 100%; gap: 6px; }
+html.compact .level { padding: 4px; box-shadow: none; }
+html.compact .level .ln { font-size: 12px; }
+html.compact .level .ls, html.compact .level .st { font-size: 11px; }
+
+html.compact #dialogue {
+  left: max(8px, var(--safe-l));
+  right: max(8px, var(--safe-r));
+  bottom: max(8px, var(--safe-b));
+  min-height: 0;
+  padding: 8px 12px 6px;
+}
+html.compact #line { font-size: clamp(14px, 4.2cqh, 18px); min-height: 1.3em; margin-top: 6px; }
+html.compact #who { font-size: 12px; }
+html.compact .advance { font-size: 11px; }
+html.compact .skip {
+  top: max(8px, var(--safe-t));
+  right: max(8px, var(--safe-r));
+  min-height: 40px;
+  min-width: 64px;
+}
+
+html.compact .result-card,
+html.compact .pause-card,
+html.compact .sheet {
+  max-height: calc(100% - 16px);
+  overflow: auto;
+}
+html.compact .result-card { width: min(520px, 94%); padding: 12px 14px; }
+html.compact .result-card h2 { font-size: 22px; }
+html.compact .stars { font-size: 26px; }
+html.compact #result-quip { font-size: 14px; }
+html.compact #result-stats { font-size: 12px; margin-bottom: 8px; }
+html.compact .pause-card { width: min(360px, 86%); padding: 14px; }
+html.compact .pause-card h2 { font-size: 26px; }
+html.compact .pause-card p { font-size: 14px; }
+html.compact .sheet { width: min(680px, 96%); padding: 12px; }
+html.compact .sheet h2 { font-size: 18px; }
+html.compact .sheet h3 { font-size: 14px; }
+html.compact .sheet p, html.compact .sheet li { font-size: 13px; }

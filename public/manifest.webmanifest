@@ -1,0 +1,19 @@
+{
+  "name": "Whiskerhold",
+  "short_name": "Whiskerhold",
+  "description": "Rats hold the burrow. The Cat Legion wants the cheese.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#1b140f",
+  "theme_color": "#1b140f",
+  "icons": [
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
