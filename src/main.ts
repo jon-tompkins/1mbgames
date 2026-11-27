@@ -158,6 +158,48 @@ function fitCanvas() {
   canvas.height = Math.round(viewH * dpr)
 }
 
+const FIELD: Record<string, string> = {
+  meadow: '#74b84a',
+  barley: '#c6b24e',
+  creek: '#5ea84c',
+  yarn: '#8b8f68',
+  night: '#1b3c42',
+}
+
+const LOADOUT: { id: TowerId; need: number; short: string; role: string }[] = [
+  { id: 'crumb', need: 1, short: 'Cannon', role: 'Basic shots along the road' },
+  { id: 'gatling', need: 1, short: 'Gun', role: 'Fast, weak shots' },
+  { id: 'frost', need: 1, short: 'Mint', role: 'Slows cats on the road' },
+  { id: 'mortar', need: 2, short: 'Mortar', role: 'Splash. Misses sky-cats' },
+  { id: 'sniper', need: 3, short: 'Rifle', role: 'Long range. Hurts armor' },
+  { id: 'press', need: 4, short: 'Press', role: 'Earns crumbs over time' },
+  { id: 'banner', need: 5, short: 'Banner', role: 'Buffs nearby towers' },
+]
+
+const ABILITY_NEED: Record<AbilityId, number> = { bomb: 1, glue: 2, drum: 3 }
+
+function fieldColor(): string {
+  return FIELD[match?.level.biome ?? 'meadow'] ?? '#74b84a'
+}
+
+function isStandalone(): boolean {
+  const nav = navigator as Navigator & { standalone?: boolean }
+  return (
+    nav.standalone === true ||
+    window.matchMedia('(display-mode: standalone)').matches ||
+    window.matchMedia('(display-mode: fullscreen)').matches
+  )
+}
+
+function isIPhoneSafari(): boolean {
+  const ua = navigator.userAgent
+  return /iPhone|iPod/.test(ua) && /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS/.test(ua)
+}
+
+function availableTowers(): TowerId[] {
+  return LOADOUT.filter((item) => item.need <= save.unlocked).map((item) => item.id)
+}
+
 function readSafe() {
   const cs = getComputedStyle(document.documentElement)
   const n = (name: string) => {
@@ -180,12 +222,17 @@ function layout() {
   app.style.transform = `translate(${ox}px, ${oy}px)`
   app.style.width = `${w}px`
   app.style.height = `${h}px`
+  const root = document.documentElement
+  root.style.setProperty('--vvw', `${w}px`)
+  root.style.setProperty('--vvh', `${h}px`)
 
+  const standalone = isStandalone()
   const coarse = window.matchMedia('(pointer: coarse)').matches
   const portrait = coarse && h > w && Math.min(w, h) <= 540
-  const compact = !portrait && h <= 520 && w > h
-  document.documentElement.classList.toggle('portrait-phone', portrait)
-  document.documentElement.classList.toggle('compact', compact)
+  const compact = !portrait && (standalone || (h <= 540 && w > h))
+  root.classList.toggle('portrait-phone', portrait)
+  root.classList.toggle('compact', compact)
+  root.classList.toggle('standalone', standalone)
 
   const safe = readSafe()
   if (!compact) {
@@ -203,23 +250,17 @@ function layout() {
     return
   }
 
-  const rail = 48
-  const root = document.documentElement
   root.style.setProperty('--hud-h', 'auto')
   root.style.setProperty('--hud-top', `${safe.top}px`)
-  root.style.setProperty('--rail', `${rail}px`)
+  root.style.setProperty('--rail', '52px')
+  root.style.setProperty('--field', fieldColor())
   frame.style.width = '100%'
   frame.style.height = '100%'
   frame.style.borderRadius = '0'
-
-  const viewX = screen === 'play' ? safe.left + rail : safe.left
-  const viewY = safe.top
-  const viewW = Math.max(80, w - viewX - (screen === 'play' ? safe.right + rail : safe.right))
-  const viewH = Math.max(80, h - safe.top - safe.bottom)
-  canvas.style.left = `${viewX}px`
-  canvas.style.top = `${viewY}px`
-  canvas.style.width = `${viewW}px`
-  canvas.style.height = `${viewH}px`
+  canvas.style.left = '0'
+  canvas.style.top = '0'
+  canvas.style.width = '100%'
+  canvas.style.height = '100%'
   fitCanvas()
   placeInfo()
 }
@@ -323,10 +364,52 @@ function beginLevel(id: string) {
   playCutscene(level.pre, () => startLevel(id))
 }
 
-function saveWin(index: number, stars: number) {
+interface UnlockNote {
+  title: string
+  text: string
+}
+
+function unlocksBetween(before: number, after: number): UnlockNote[] {
+  const notes: UnlockNote[] = []
+  for (const item of LOADOUT) {
+    if (item.need > before && item.need <= after) {
+      notes.push({ title: TOWERS[item.id].name, text: item.role })
+    }
+  }
+  for (const id of ['glue', 'drum'] as const) {
+    if (ABILITY_NEED[id] > before && ABILITY_NEED[id] <= after) {
+      notes.push({ title: ABILITIES[id].name, text: ABILITIES[id].blurb })
+    }
+  }
+  return notes
+}
+
+function saveWin(index: number, stars: number): UnlockNote[] {
+  const before = save.unlocked
   save.stars[index] = Math.max(save.stars[index] ?? 0, stars)
   save.unlocked = Math.max(save.unlocked, Math.min(5, index + 2))
   writeSave()
+  buildCards()
+  return unlocksBetween(before, save.unlocked)
+}
+
+function showUnlocks(notes: UnlockNote[], done: () => void) {
+  if (!notes.length) {
+    done()
+    return
+  }
+  const note = notes[0]!
+  must('unlock-title').textContent = note.title
+  must('unlock-text').textContent = note.text
+  show('unlock', true)
+  const next = mustButton('unlock-next')
+  next.textContent = notes.length > 1 ? 'Next' : 'Onward'
+  const go = () => {
+    next.removeEventListener('click', go)
+    show('unlock', false)
+    showUnlocks(notes.slice(1), done)
+  }
+  next.addEventListener('click', go)
 }
 
 function showResult(win: boolean, stars: number, levelIndex: number) {
@@ -534,6 +617,7 @@ function settingsHtml(): string {
   return `
     <p>The hold is paused.</p>
     <div class="result-actions">
+      <button id="set-full" type="button" class="btn">Full screen</button>
       <button id="set-restart" type="button" class="btn">Restart hold</button>
       <button id="set-map" type="button" class="btn ghost">Abandon to map</button>
       <button id="set-how" type="button" class="btn ghost">How to play</button>
@@ -560,12 +644,18 @@ function wireSettings() {
     showLevels()
   })
   how?.addEventListener('click', () => openModal('How to play', howHtml()))
+  document.getElementById('set-full')?.addEventListener('click', () => {
+    closeModal()
+    void toggleFullscreen()
+  })
 }
 
 function buildCards() {
   const row = must('cards')
   row.innerHTML = ''
-  for (const id of TOWER_ORDER) {
+  for (const item of LOADOUT) {
+    if (item.need > save.unlocked) continue
+    const id = item.id
     const def = TOWERS[id]
     const button = document.createElement('button')
     button.type = 'button'
@@ -582,7 +672,7 @@ function buildCards() {
     }
     const name = document.createElement('div')
     name.className = 'nm'
-    name.textContent = def.name
+    name.innerHTML = `<span class="full">${def.name}</span><span class="short">${item.short}</span>`
     const price = document.createElement('div')
     price.className = 'pr'
     price.innerHTML = `<i></i>${def.cost}`
@@ -716,8 +806,10 @@ function updateHud() {
     btnSell.textContent = `Sell +${sellRefund(tower)}`
   } else if (placing) {
     const def = TOWERS[placing]
-    infoTitle.textContent = compact ? `${def.name} — tap a pad` : def.name
-    infoStats.textContent = compact ? '' : def.blurb
+    const role = LOADOUT.find((item) => item.id === placing)?.role ?? def.blurb
+    const tier = def.tiers[0]
+    infoTitle.textContent = def.name
+    infoStats.textContent = `${role} · ${tier.damage} dmg · range ${tier.range}`
     infoActions.classList.add('hidden')
   } else if (match.level.index === 0 && match.phase === 'prep' && match.towers.length === 0) {
     infoTitle.textContent = compact ? 'Tap a tower, then a pad' : 'Stone pads only'
@@ -748,6 +840,7 @@ function updateHud() {
 
   for (const button of document.querySelectorAll<HTMLButtonElement>('.ab')) {
     const id = button.dataset.ab as AbilityId
+    button.classList.toggle('hidden', ABILITY_NEED[id] > save.unlocked)
     const cd = match.cooldowns[id]
     const max = ABILITIES[id].cooldown
     const label = button.querySelector('i')
@@ -769,7 +862,7 @@ function updateHud() {
     toastEl.classList.add('hidden')
   }
 
-  const showInfo = !compact || Boolean(tower)
+  const showInfo = !compact || Boolean(tower) || Boolean(placing)
   infoPanel.classList.toggle('hidden', compact && !showInfo)
   placeInfo()
 }
@@ -789,8 +882,8 @@ function placeInfo() {
   infoPanel.style.width = 'max-content'
   infoPanel.style.maxWidth = `${Math.min(crect.width - 12, 320)}px`
   infoPanel.style.left = `${crect.left - frect.left + crect.width / 2}px`
-  infoPanel.style.top = `${crect.bottom - frect.top - 8}px`
-  infoPanel.style.transform = 'translateY(-100%)'
+  infoPanel.style.top = `${crect.top - frect.top + 46}px`
+  infoPanel.style.transform = 'translateX(-50%)'
 }
 
 function watchOutcome() {
@@ -800,10 +893,10 @@ function watchOutcome() {
   const won = match.phase === 'won'
   const stars = starCount(match.lives, match.maxLives)
   const index = match.level.index
-  if (won) saveWin(index, stars)
+  const notes = won ? saveWin(index, stars) : []
   window.setTimeout(() => {
     if (!match) return
-    if (won) playCutscene(match.level.post, () => showResult(true, stars, index))
+    if (won) playCutscene(match.level.post, () => showUnlocks(notes, () => showResult(true, stars, index)))
     else showResult(false, 0, index)
   }, won ? 700 : 450)
 }
@@ -940,7 +1033,7 @@ window.addEventListener('keydown', (event) => {
   else if (event.key.toLowerCase() === 'm') toggleMute()
   else if (event.key.toLowerCase() === 'u' && match && selected != null) tryUpgrade(match, selected)
   else if (/^[1-7]$/.test(event.key) && screen === 'play') {
-    const id = TOWER_ORDER[Number(event.key) - 1]
+    const id = availableTowers()[Number(event.key) - 1]
     if (id) {
       placing = id
       selected = null
@@ -1013,20 +1106,89 @@ function frameLoop(now: number) {
 }
 
 const fullBtn = mustButton('full')
-const canFullscreen = typeof document.documentElement.requestFullscreen === 'function'
-function syncFullscreen() {
-  const coarse = window.matchMedia('(pointer: coarse)').matches
-  const short = document.documentElement.classList.contains('compact')
-  fullBtn.classList.toggle('hidden', !(canFullscreen && (coarse || short)))
-  fullBtn.textContent = document.fullscreenElement ? '↙' : '⛶'
+const titleFull = mustButton('title-full')
+const NUDGE_KEY = 'whiskerhold-fs-nudge'
+
+type FsElement = HTMLElement & { webkitRequestFullscreen?: () => void }
+type FsDocument = Document & { webkitFullscreenElement?: Element; webkitExitFullscreen?: () => void }
+
+function fullscreenElement(): Element | null {
+  const doc = document as FsDocument
+  return document.fullscreenElement ?? doc.webkitFullscreenElement ?? null
 }
-fullBtn.addEventListener('click', () => {
-  const root = document.documentElement
-  if (!root.requestFullscreen) return
-  if (document.fullscreenElement) void document.exitFullscreen()
-  else void root.requestFullscreen().catch(() => undefined)
+
+function canNativeFullscreen(): boolean {
+  const el = document.documentElement as FsElement
+  return typeof el.requestFullscreen === 'function' || typeof el.webkitRequestFullscreen === 'function'
+}
+
+function openInstall() {
+  show('install', true)
+}
+
+async function toggleFullscreen() {
+  if (isStandalone()) return
+  if (isIPhoneSafari() || !canNativeFullscreen()) {
+    openInstall()
+    return
+  }
+  const active = fullscreenElement()
+  const doc = document as FsDocument
+  try {
+    if (active) {
+      if (document.exitFullscreen) await document.exitFullscreen()
+      else doc.webkitExitFullscreen?.()
+      return
+    }
+    const root = document.documentElement as FsElement
+    if (root.requestFullscreen) await root.requestFullscreen()
+    else root.webkitRequestFullscreen?.()
+    const orientation = window.screen.orientation as ScreenOrientation & { lock?: (mode: string) => Promise<void> }
+    await orientation.lock?.('landscape')
+  } catch {
+    if (!fullscreenElement()) openInstall()
+  }
+}
+
+function syncFullscreen() {
+  const alone = isStandalone()
+  document.documentElement.classList.toggle('standalone', alone)
+  fullBtn.classList.toggle('hidden', alone)
+  titleFull.classList.toggle('hidden', alone)
+  fullBtn.textContent = fullscreenElement() ? 'Exit' : 'Full'
+  if (alone) show('fs-nudge', false)
+}
+
+function maybeNudge() {
+  if (aloneNow() || !isIPhoneSafari()) return
+  if (localStorage.getItem(NUDGE_KEY) === '1') return
+  show('fs-nudge', true)
+}
+
+function aloneNow(): boolean {
+  return isStandalone()
+}
+
+fullBtn.addEventListener('click', () => void toggleFullscreen())
+titleFull.addEventListener('click', () => void toggleFullscreen())
+mustButton('install-close').addEventListener('click', () => show('install', false))
+mustButton('fs-nudge-open').addEventListener('click', () => {
+  localStorage.setItem(NUDGE_KEY, '1')
+  show('fs-nudge', false)
+  openInstall()
 })
-document.addEventListener('fullscreenchange', syncFullscreen)
+mustButton('fs-nudge-x').addEventListener('click', () => {
+  localStorage.setItem(NUDGE_KEY, '1')
+  show('fs-nudge', false)
+})
+document.addEventListener('fullscreenchange', () => {
+  syncFullscreen()
+  layout()
+})
+window.matchMedia('(display-mode: standalone)').addEventListener('change', () => {
+  syncFullscreen()
+  layout()
+})
 document.addEventListener('gesturestart', (event) => {
   event.preventDefault()
 })
@@ -1035,6 +1197,7 @@ buildCards()
 layout()
 fitCanvas()
 syncFullscreen()
+maybeNudge()
 window.addEventListener('resize', () => {
   layout()
   fitCanvas()

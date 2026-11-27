@@ -11,7 +11,7 @@
       name="description"
       content="Whiskerhold is a tower defense game. Rats hold the burrow. The Cat Legion wants the cheese."
     />
-    <meta name="theme-color" content="#1b140f" />
+    <meta name="theme-color" content="#74b84a" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -111,6 +111,7 @@
             <p class="tag">The cats want the cheese. The rats have other plans.</p>
             <div class="title-actions">
               <button id="play" type="button" class="btn">Defend the burrow</button>
+              <button id="title-full" type="button" class="btn ghost">Full screen</button>
               <button id="story" type="button" class="btn ghost">Story</button>
               <button id="how" type="button" class="btn ghost">How to play</button>
             </div>
@@ -149,6 +150,41 @@
             </div>
           </div>
         </section>
+
+        <div id="fs-nudge" class="hidden">
+          <span>Safari is using part of the screen.</span>
+          <button id="fs-nudge-open" type="button">Full screen</button>
+          <button id="fs-nudge-x" type="button" aria-label="Dismiss">✕</button>
+        </div>
+
+        <div id="install" class="hidden">
+          <div class="sheet install-sheet">
+            <h2>Play full screen</h2>
+            <p>iPhone Safari keeps its address bar on websites. Add Whiskerhold to your Home Screen, then open it from the icon.</p>
+            <ol class="steps">
+              <li>
+                <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">
+                  <path d="M12 15V4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                  <path d="M8 8l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                  <path d="M6 10H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                </svg>
+                <span>Tap the Share button</span>
+              </li>
+              <li><span class="step-mark">＋</span><span>Tap Add to Home Screen</span></li>
+              <li><span class="step-mark">⌂</span><span>Open Whiskerhold from the icon</span></li>
+            </ol>
+            <button id="install-close" type="button" class="btn">Got it</button>
+          </div>
+        </div>
+
+        <div id="unlock" class="hidden">
+          <div class="sheet unlock-sheet">
+            <p class="eyebrow">New tower unlocked</p>
+            <h2 id="unlock-title">Cheddar Mortar</h2>
+            <p id="unlock-text">Splash. Misses sky-cats</p>
+            <button id="unlock-next" type="button" class="btn">Onward</button>
+          </div>
+        </div>
 
         <div id="modal" class="hidden">
           <div class="sheet">

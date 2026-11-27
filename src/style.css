@@ -17,14 +17,15 @@
 
 html, body {
   margin: 0;
-  height: 100%;
+  width: 100%;
+  height: 100vh;
+  height: 100svh;
   height: 100dvh;
+  height: var(--vvh, 100dvh);
+  width: var(--vvw, 100%);
   overflow: hidden;
   overscroll-behavior: none;
-  background:
-    radial-gradient(circle at 15% 0%, #3c2a1c 0%, transparent 42%),
-    radial-gradient(circle at 90% 100%, #2a2118 0%, transparent 36%),
-    #14110e;
+  background: #14110e;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
@@ -71,7 +72,7 @@ button, input { font-family: inherit; }
 
 .hidden { display: none !important; }
 
-#hud, .overlay, #pause-layer, #modal {
+#hud, .overlay, #pause-layer, #modal, #install, #unlock {
   position: absolute;
   inset: 0;
 }
@@ -372,6 +373,7 @@ button:focus-visible { outline: 3px solid #fff1c2; outline-offset: 2px; }
 }
 .card canvas { width: 100%; height: 4.2cqw; display: block; }
 .card .nm { font-size: 0.95cqw; font-weight: 700; line-height: 1.1; }
+.card .short { display: none; }
 .card .pr {
   display: inline-flex;
   align-items: center;
@@ -390,7 +392,7 @@ button:focus-visible { outline: 3px solid #fff1c2; outline-offset: 2px; }
 .card.on { border-color: #f0b429; box-shadow: 0 0 0 0.18cqw rgba(240, 180, 40, 0.55), 0 0.25cqw 0 #6b4524; }
 .card.poor { filter: saturate(0.45); }
 
-#pause-layer, #modal {
+#pause-layer, #modal, #install, #unlock {
   display: grid;
   place-items: center;
   background: rgba(16, 10, 6, 0.45);
@@ -563,6 +565,59 @@ kbd {
 #rotate p { margin: 0; font-size: 16px; color: #f0ddb8; }
 html.portrait-phone #rotate { display: flex; }
 
+#fs-nudge {
+  position: absolute;
+  z-index: 40;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 24px);
+  padding: 6px 8px 6px 12px;
+  border-radius: 999px;
+  background: rgba(28, 18, 12, 0.92);
+  color: #fff6e4;
+  border: 2px solid rgba(230, 190, 120, 0.55);
+  font-size: 13px;
+}
+#fs-nudge button {
+  min-height: 36px;
+  border: 0;
+  border-radius: 999px;
+  background: #e0a23a;
+  color: #3a2412;
+  font-weight: 700;
+  padding: 0 10px;
+}
+#fs-nudge-x { background: transparent; color: #fff6e4; min-width: 36px; }
+html.standalone #fs-nudge,
+html.standalone #full,
+html.standalone #title-full { display: none !important; }
+
+.steps { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.steps li { display: flex; align-items: center; gap: 10px; font-size: 15px; }
+.step-mark {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: #6b4328;
+  color: #fff6e4;
+  flex: none;
+}
+.steps svg { color: #6b4328; flex: none; }
+.unlock-sheet, .install-sheet { text-align: left; }
+#unlock, #install { z-index: 30; }
+
+html.compact,
+html.compact body,
+html.compact #app,
+html.compact #frame {
+  background: var(--field, #74b84a);
+}
 html.compact #frame {
   width: 100%;
   height: 100%;
@@ -637,52 +692,55 @@ html.compact #dock {
 html.compact #cards {
   position: absolute;
   z-index: 4;
-  top: var(--safe-t);
-  bottom: var(--safe-b);
-  left: var(--safe-l);
-  width: var(--rail);
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: calc(58px + var(--safe-l));
   display: flex;
   flex-direction: column;
   justify-content: safe center;
   align-items: stretch;
-  gap: 2px;
+  gap: 4px;
   margin: 0;
-  padding: 2px;
-  overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  touch-action: pan-y;
-  pointer-events: auto;
-  scrollbar-width: thin;
-  background: linear-gradient(90deg, rgba(28, 18, 12, 0.94), rgba(28, 18, 12, 0.78));
+  padding: 4px 4px 4px calc(4px + var(--safe-l));
+  overflow: hidden;
+  pointer-events: none;
+  background: transparent;
 }
 html.compact .card {
   width: 100%;
-  min-height: 40px;
-  padding: 1px 1px 2px;
+  flex: 1 1 0;
+  min-height: 0;
+  max-height: 86px;
+  padding: 2px 2px 3px;
   border-radius: 8px;
   box-shadow: none;
+  pointer-events: auto;
 }
-html.compact .card canvas { height: 20px; }
-html.compact .card .nm { display: none; }
-html.compact .card .pr { font-size: 10px; margin-top: 0; }
+html.compact .card canvas { height: 26px; }
+html.compact .card .nm { display: block; font-size: 11px; line-height: 1.05; }
+html.compact .card .full { display: none; }
+html.compact .card .short { display: block; }
+html.compact .card .pr { font-size: 11px; margin-top: 0; }
 html.compact #abilities {
   position: absolute;
   z-index: 4;
-  top: var(--safe-t);
-  bottom: var(--safe-b);
-  right: var(--safe-r);
+  top: 0;
+  bottom: 0;
+  right: 0;
   left: auto;
-  width: var(--rail);
+  width: calc(52px + var(--safe-r));
   margin: 0;
-  padding: 0;
+  padding: 4px calc(4px + var(--safe-r)) 4px 0;
   display: flex;
   flex-direction: column;
   justify-content: center;
   align-items: center;
   gap: 6px;
-  background: linear-gradient(270deg, rgba(28, 18, 12, 0.94), rgba(28, 18, 12, 0.78));
+  background: transparent;
+  pointer-events: none;
 }
+html.compact .ab { pointer-events: auto; }
 html.compact .ab {
   width: 44px;
   height: 44px;

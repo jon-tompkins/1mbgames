@@ -311,31 +311,66 @@ interface Frame {
   oy: number
 }
 
-function frameOf(ctx: Ctx): Frame {
+let playCam: Frame = { dpr: 1, viewW: WORLD.w, viewH: WORLD.h, scale: 1, ox: 0, oy: 0 }
+
+function viewSize(ctx: Ctx) {
   const viewW = Math.max(1, ctx.canvas.clientWidth)
   const viewH = Math.max(1, ctx.canvas.clientHeight)
   const dpr = ctx.canvas.width / viewW
+  return { dpr: Number.isFinite(dpr) && dpr > 0 ? dpr : 1, viewW, viewH }
+}
+
+function frameOf(ctx: Ctx): Frame {
+  const { dpr, viewW, viewH } = viewSize(ctx)
   const scale = Math.min(viewW / WORLD.w, viewH / WORLD.h) || 1
+  return { dpr, viewW, viewH, scale, ox: (viewW - WORLD.w * scale) / 2, oy: (viewH - WORLD.h * scale) / 2 }
+}
+
+function contentFrame(ctx: Ctx, match: Match): Frame {
+  const { dpr, viewW, viewH } = viewSize(ctx)
+  const worldAspect = WORLD.w / WORLD.h
+  if (Math.abs(viewW / viewH - worldAspect) < 0.06) return frameOf(ctx)
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+  for (const point of match.level.path.pts) {
+    minX = Math.min(minX, point.x)
+    minY = Math.min(minY, point.y)
+    maxX = Math.max(maxX, point.x)
+    maxY = Math.max(maxY, point.y)
+  }
+  for (const slot of match.level.slots) {
+    minX = Math.min(minX, slot.x)
+    minY = Math.min(minY, slot.y)
+    maxX = Math.max(maxX, slot.x)
+    maxY = Math.max(maxY, slot.y)
+  }
+  const padX = 78
+  const padY = 86
+  minX -= padX
+  maxX += padX
+  minY -= padY + 36
+  maxY += padY
+  const bw = Math.max(120, maxX - minX)
+  const bh = Math.max(120, maxY - minY)
+  const scale = Math.min(viewW / bw, viewH / bh) || 1
   return {
-    dpr: Number.isFinite(dpr) && dpr > 0 ? dpr : 1,
+    dpr,
     viewW,
     viewH,
     scale,
-    ox: (viewW - WORLD.w * scale) / 2,
-    oy: (viewH - WORLD.h * scale) / 2,
+    ox: (viewW - bw * scale) / 2 - minX * scale,
+    oy: (viewH - bh * scale) / 2 - minY * scale,
   }
 }
 
 export function screenToWorld(canvas: HTMLCanvasElement, clientX: number, clientY: number): Vec {
   const rect = canvas.getBoundingClientRect()
-  const viewW = Math.max(1, rect.width)
-  const viewH = Math.max(1, rect.height)
-  const scale = Math.min(viewW / WORLD.w, viewH / WORLD.h) || 1
-  const ox = (viewW - WORLD.w * scale) / 2
-  const oy = (viewH - WORLD.h * scale) / 2
+  const cam = playCam
   return {
-    x: (clientX - rect.left - ox) / scale,
-    y: (clientY - rect.top - oy) / scale,
+    x: (clientX - rect.left - cam.ox) / cam.scale,
+    y: (clientY - rect.top - cam.oy) / cam.scale,
   }
 }
 
@@ -394,12 +429,15 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
   const { match } = view
   spawnBits(match)
   tickBits(view.paused ? 0 : view.simDt)
-  const frame = frameOf(ctx)
+  const frame = contentFrame(ctx, match)
+  playCam = frame
   const jx = shake > 0.2 ? (Math.random() - 0.5) * shake : 0
   const jy = shake > 0.2 ? (Math.random() - 0.5) * shake : 0
   ctx.save()
   ctx.setTransform(frame.dpr, 0, 0, frame.dpr, frame.dpr * jx, frame.dpr * jy)
-  bleed(ctx, bake(match), frame, WORLD.w, WORLD.h)
+  const field = (PALETTES[match.level.biome] ?? PALETTES.meadow!).base
+  ctx.fillStyle = field
+  ctx.fillRect(-20, -20, frame.viewW + 40, frame.viewH + 40)
   ctx.setTransform(
     frame.dpr * frame.scale,
     0,
@@ -408,6 +446,7 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
     frame.dpr * (frame.ox + jx),
     frame.dpr * (frame.oy + jy),
   )
+  ctx.drawImage(bake(match), 0, 0)
 
   if (match.level.biome === 'creek') {
     ctx.strokeStyle = 'rgba(255,255,255,0.18)'
@@ -605,6 +644,22 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
   ctx.restore()
 }
 
+function midpointSlot(match: Match): Vec | null {
+  if (!match.level.slots.length) return null
+  const mid = pointAt(match.level.path, match.level.path.total * 0.45)
+  let best = match.level.slots[0]!
+  let bestD = Infinity
+  for (const slot of match.level.slots) {
+    if (match.towers.some((tower) => tower.slot === match.level.slots.indexOf(slot))) continue
+    const d = (slot.x - mid.x) ** 2 + (slot.y - mid.y) ** 2
+    if (d < bestD) {
+      best = slot
+      bestD = d
+    }
+  }
+  return best
+}
+
 function nearestSlotIndex(match: Match, p: Vec): number | null {
   let best = -1
   let bestD = 32 * 32
@@ -620,8 +675,10 @@ function nearestSlotIndex(match: Match, p: Vec): number | null {
 
 function rangeCircle(view: PlayView): { x: number; y: number; r: number; bad: boolean; aura: boolean } | null {
   const { match, placing, selected, hover } = view
-  if (placing && hover) {
-    const slotIndex = nearestSlotIndex(match, hover)
+  if (placing) {
+    const aim = hover ?? midpointSlot(match)
+    if (!aim) return null
+    const slotIndex = nearestSlotIndex(match, aim)
     if (slotIndex == null) return null
     if (match.towers.some((t) => t.slot === slotIndex)) return null
     const def = TOWERS[placing]
