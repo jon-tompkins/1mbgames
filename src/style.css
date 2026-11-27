@@ -80,7 +80,7 @@ button, input { font-family: inherit; }
 #hud { z-index: 2; pointer-events: none; }
 .overlay { z-index: 3; }
 #pause-layer, #modal { z-index: 5; }
-#hud button, #dock, #abilities, #dock-info { pointer-events: auto; }
+#hud button, #dock, #abilities, #dock-info, #drawer { pointer-events: auto; }
 button { touch-action: manipulation; }
 
 .topbar {
@@ -565,6 +565,114 @@ kbd {
 #rotate p { margin: 0; font-size: 16px; color: #f0ddb8; }
 html.portrait-phone #rotate { display: flex; }
 
+#build-tab {
+  position: absolute;
+  z-index: 7;
+  left: var(--safe-l);
+  top: 46%;
+  min-width: 40px;
+  min-height: 64px;
+  border: 0;
+  border-radius: 0 12px 12px 0;
+  background: rgba(36, 24, 16, 0.92);
+  color: #fff6e4;
+  font-weight: 700;
+  writing-mode: vertical-rl;
+  pointer-events: auto;
+}
+#drawer.open ~ #build-tab { display: none; }
+#drawer {
+  position: absolute;
+  z-index: 7;
+  top: 44px;
+  bottom: 8px;
+  left: 0;
+  width: min(176px, 42vw);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 8px 8px calc(8px + var(--safe-l));
+  border-radius: 0 14px 14px 0;
+  background: rgba(36, 24, 16, 0.94);
+  color: #fff6e4;
+  transform: translateX(-110%);
+  transition: transform 0.16s ease;
+  pointer-events: none;
+  touch-action: none;
+}
+#drawer.open { transform: none; pointer-events: auto; }
+.drawer-head { display: flex; justify-content: space-between; align-items: center; font-weight: 700; }
+#drawer-close {
+  min-width: 36px;
+  min-height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #fff6e4;
+}
+#drawer #cards {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow: auto;
+  min-height: 0;
+}
+#drawer .card { width: 100%; }
+#drawer .card .short { display: none; }
+#drawer .card .full { display: block; font-size: 12px; }
+.badge {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  border-radius: 999px;
+  padding: 1px 6px;
+}
+.badge.ground { background: #c4a574; color: #3a2616; }
+.badge.air { background: #8ec8e8; color: #163044; }
+.badge.both { background: #e7c27a; color: #3a2616; }
+.badge.camp { background: #d7c4aa; color: #3a2616; }
+#aircard {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  background: rgba(16, 10, 6, 0.45);
+  pointer-events: auto;
+}
+#armory {
+  overflow: auto;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: 12px;
+  pointer-events: auto;
+}
+#armory-body {
+  width: min(960px, 100%);
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.armory-block:first-child { grid-column: 1 / -1; }
+@media (max-width: 720px) {
+  #armory-body { grid-template-columns: 1fr; }
+}
+.armory-block {
+  background: rgba(255, 246, 228, 0.94);
+  border-radius: 14px;
+  padding: 10px 12px;
+  color: #3a2616;
+}
+.armory-block h3 { margin: 0 0 6px; font-size: 16px; }
+.armory-block em { font-style: normal; font-size: 12px; text-transform: uppercase; }
+.perk { display: flex; justify-content: space-between; gap: 8px; align-items: center; padding: 4px 0; }
+.perk span { display: block; font-size: 12px; color: #6b4328; }
+.perk .btn { min-height: 36px; }
+
 #fs-nudge {
   position: absolute;
   z-index: 40;
@@ -690,32 +798,24 @@ html.compact #dock {
   pointer-events: none;
 }
 html.compact #cards {
-  position: absolute;
-  z-index: 4;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: calc(58px + var(--safe-l));
+  position: static;
+  width: auto;
   display: flex;
   flex-direction: column;
-  justify-content: safe center;
-  align-items: stretch;
   gap: 4px;
-  margin: 0;
-  padding: 4px 4px 4px calc(4px + var(--safe-l));
-  overflow: hidden;
-  pointer-events: none;
+  padding: 0;
+  overflow: auto;
   background: transparent;
+  pointer-events: auto;
 }
 html.compact .card {
   width: 100%;
-  flex: 1 1 0;
-  min-height: 0;
-  max-height: 86px;
-  padding: 2px 2px 3px;
+  flex: 0 0 auto;
+  min-height: 44px;
+  max-height: none;
+  padding: 2px 4px 3px;
   border-radius: 8px;
   box-shadow: none;
-  pointer-events: auto;
 }
 html.compact .card canvas { height: 26px; }
 html.compact .card .nm { display: block; font-size: 11px; line-height: 1.05; }

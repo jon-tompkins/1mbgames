@@ -246,6 +246,55 @@ function bake(match: Match): HTMLCanvasElement {
     }
   }
 
+  ctx.strokeStyle = 'rgba(70, 48, 24, 0.28)'
+  ctx.lineWidth = 3
+  ctx.setLineDash([10, 14])
+  strokePolyline(ctx, pts, 22, 'rgba(70, 48, 24, 0.22)')
+  ctx.setLineDash([])
+
+  for (let i = 0; i < 10; i++) {
+    const x = 50 + rand() * 1160
+    const y = 90 + rand() * 500
+    if (blocked(x, y, 36)) continue
+    const kind = i % 4
+    ctx.fillStyle = 'rgba(0,0,0,0.12)'
+    ctx.beginPath()
+    ctx.ellipse(x + 3, y + 6, 12, 5, 0, 0, Math.PI * 2)
+    ctx.fill()
+    if (kind === 0) {
+      ctx.fillStyle = '#8d6b4a'
+      ctx.fillRect(x - 8, y - 6, 16, 12)
+      ctx.strokeStyle = '#5c3b22'
+      ctx.strokeRect(x - 8, y - 6, 16, 12)
+    } else if (kind === 1) {
+      ctx.fillStyle = '#e6c85a'
+      ctx.beginPath()
+      ctx.ellipse(x, y, 11, 8, 0.2, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.strokeStyle = '#b89030'
+      ctx.stroke()
+    } else if (kind === 2) {
+      ctx.fillStyle = '#9aa0a8'
+      ctx.beginPath()
+      ctx.ellipse(x, y, 8, 6, 0.4, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.beginPath()
+      ctx.ellipse(x + 7, y + 2, 5, 4, 0.2, 0, Math.PI * 2)
+      ctx.fill()
+    } else {
+      ctx.strokeStyle = '#c4a574'
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.moveTo(x - 16, y)
+      ctx.lineTo(x + 16, y)
+      ctx.moveTo(x - 10, y)
+      ctx.lineTo(x - 10, y - 8)
+      ctx.moveTo(x + 6, y)
+      ctx.lineTo(x + 6, y - 8)
+      ctx.stroke()
+    }
+  }
+
   for (let i = 0; i < 420; i++) {
     const x = rand() * WORLD.w
     const y = rand() * WORLD.h
@@ -475,11 +524,13 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
 
   const pulse = 0.5 + Math.sin(view.time * 3) * 0.5
   const occupied = new Set(match.towers.map((t) => t.slot))
+  const afford = view.placing ? match.gold >= (TOWERS[view.placing]?.cost ?? 0) : true
   for (let i = 0; i < match.level.slots.length; i++) {
     if (occupied.has(i)) continue
     const slot = match.level.slots[i]!
-    const near = view.hover ? (view.hover.x - slot.x) ** 2 + (view.hover.y - slot.y) ** 2 < 32 * 32 : false
-    drawPad(ctx, slot.x, slot.y, Boolean(view.placing) || near, pulse)
+    const near = view.hover ? (view.hover.x - slot.x) ** 2 + (view.hover.y - slot.y) ** 2 < 56 * 56 : false
+    const mode = !view.placing ? (near ? 'hot' : 'idle') : !afford ? 'no' : near ? 'hot' : 'go'
+    drawPad(ctx, slot.x, slot.y, mode, pulse)
   }
 
   for (const trap of match.traps) {
@@ -508,14 +559,21 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
   const ordered = [...match.enemies].sort((a, b) => a.y - b.y)
   for (const enemy of ordered) {
     const bob = Math.sin(view.time * (enemy.flying ? 6 : 10) + enemy.id) * (enemy.flying ? 3 : 1.3)
-    ctx.save()
-    ctx.translate(enemy.x, enemy.y + bob)
-    if (enemy.flying) {
-      ctx.fillStyle = 'rgba(0,0,0,0.18)'
+    if (enemy.flying && enemy.lane !== 0) {
+      const nx = Math.cos(enemy.angle + Math.PI / 2)
+      const ny = Math.sin(enemy.angle + Math.PI / 2)
+      ctx.fillStyle = 'rgba(0,0,0,0.22)'
       ctx.beginPath()
-      ctx.ellipse(0, 10, enemy.radius * 0.7, 4, 0, 0, Math.PI * 2)
+      ctx.ellipse(enemy.x - nx * enemy.lane, enemy.y - ny * enemy.lane + 6, enemy.radius * 0.9, 5, enemy.angle, 0, Math.PI * 2)
+      ctx.fill()
+    } else {
+      ctx.fillStyle = 'rgba(0,0,0,0.16)'
+      ctx.beginPath()
+      ctx.ellipse(enemy.x + 3, enemy.y + 8, enemy.radius * 0.7, 4, 0, 0, Math.PI * 2)
       ctx.fill()
     }
+    ctx.save()
+    ctx.translate(enemy.x, enemy.y + bob)
     ctx.rotate(enemy.angle)
     drawCatUnit(ctx, enemy.kind, view.time + enemy.id, enemy.hitFlash, enemy.shield, enemy.maxShield)
     ctx.restore()
@@ -549,10 +607,44 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
       ctx.beginPath()
       ctx.arc(shot.x, shot.y, 4.5, 0, Math.PI * 2)
       ctx.fill()
-    } else {
-      ctx.fillStyle = shot.kind === 'gatling' ? '#ffb15a' : '#ffe08a'
+    } else if (shot.kind === 'sam') {
+      ctx.fillStyle = 'rgba(80,80,80,0.35)'
       ctx.beginPath()
-      ctx.arc(shot.x, shot.y, shot.kind === 'gatling' ? 3.2 : 4.2, 0, Math.PI * 2)
+      ctx.arc(shot.originX + (shot.x - shot.originX) * 0.7, shot.originY + (shot.y - shot.originY) * 0.7, 3, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = '#f4f4f4'
+      ctx.save()
+      ctx.translate(shot.x, shot.y)
+      ctx.rotate(Math.atan2(shot.y - shot.originY, shot.x - shot.originX))
+      ctx.fillRect(-6, -1.6, 10, 3.2)
+      ctx.fillStyle = '#e07a3a'
+      ctx.beginPath()
+      ctx.moveTo(-6, -2)
+      ctx.lineTo(-11, 0)
+      ctx.lineTo(-6, 2)
+      ctx.fill()
+      ctx.restore()
+    } else if (shot.kind === 'flak') {
+      ctx.fillStyle = '#2c3428'
+      ctx.beginPath()
+      ctx.arc(shot.x, shot.y, 3.4, 0, Math.PI * 2)
+      ctx.fill()
+    } else if (shot.kind === 'gatling') {
+      ctx.strokeStyle = '#ffb15a'
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.moveTo(shot.x, shot.y)
+      ctx.lineTo(shot.x - (shot.x - shot.originX) * 0.04, shot.y - (shot.y - shot.originY) * 0.04)
+      ctx.stroke()
+    } else if (shot.kind === 'crumb') {
+      ctx.fillStyle = '#e0b15a'
+      ctx.beginPath()
+      ctx.ellipse(shot.x, shot.y, 5, 3.2, Math.atan2(shot.y - shot.originY, shot.x - shot.originX), 0, Math.PI * 2)
+      ctx.fill()
+    } else {
+      ctx.fillStyle = '#ffe08a'
+      ctx.beginPath()
+      ctx.arc(shot.x, shot.y, 4.2, 0, Math.PI * 2)
       ctx.fill()
     }
   }
@@ -584,14 +676,13 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
   if (view.placing && view.hover) {
     const slotIndex = nearestSlotIndex(match, view.hover)
     const slot = slotIndex == null ? null : match.level.slots[slotIndex]
-    if (slot && !match.towers.some((t) => t.slot === slotIndex)) {
-      ctx.save()
-      ctx.globalAlpha = 0.55
-      ctx.translate(slot.x, slot.y)
-      ctx.scale(1.35, 1.35)
-      drawTower(ctx, view.placing, 0, 0, view.time)
-      ctx.restore()
-    }
+    const at = slot ?? view.hover
+    ctx.save()
+    ctx.globalAlpha = 0.55
+    ctx.translate(at.x, at.y)
+    ctx.scale(1.35, 1.35)
+    drawTower(ctx, view.placing, 0, 0, view.time)
+    ctx.restore()
   }
 
   const start = pointAt(match.level.path, 16)
@@ -662,7 +753,7 @@ function midpointSlot(match: Match): Vec | null {
 
 function nearestSlotIndex(match: Match, p: Vec): number | null {
   let best = -1
-  let bestD = 32 * 32
+  let bestD = 56 * 56
   match.level.slots.forEach((slot, index) => {
     const d = (slot.x - p.x) ** 2 + (slot.y - p.y) ** 2
     if (d < bestD) {
@@ -678,17 +769,17 @@ function rangeCircle(view: PlayView): { x: number; y: number; r: number; bad: bo
   if (placing) {
     const aim = hover ?? midpointSlot(match)
     if (!aim) return null
-    const slotIndex = nearestSlotIndex(match, aim)
-    if (slotIndex == null) return null
-    if (match.towers.some((t) => t.slot === slotIndex)) return null
     const def = TOWERS[placing]
-    if (def.tiers[0].range <= 0) return null
-    const slot = match.level.slots[slotIndex]!
+    if (def.tiers[0].range <= 0 && placing !== 'banner') return null
+    const slotIndex = nearestSlotIndex(match, aim)
+    const slot = slotIndex == null ? null : match.level.slots[slotIndex]!
+    const blocked = slotIndex != null && match.towers.some((t) => t.slot === slotIndex)
+    const at = slot ?? aim
     return {
-      x: slot.x,
-      y: slot.y,
-      r: def.tiers[0].range,
-      bad: match.gold < def.cost,
+      x: at.x,
+      y: at.y,
+      r: Math.max(36, def.tiers[0].range),
+      bad: match.gold < def.cost || blocked,
       aura: placing === 'banner',
     }
   }

@@ -1,6 +1,6 @@
 import type { Path, PathPoint, Vec } from './geom'
 
-export type TowerId = 'crumb' | 'gatling' | 'mortar' | 'frost' | 'sniper' | 'press' | 'banner'
+export type TowerId = 'crumb' | 'gatling' | 'mortar' | 'frost' | 'sniper' | 'press' | 'banner' | 'flak' | 'sam'
 
 export type EnemyId =
   | 'scout'
@@ -10,6 +10,12 @@ export type EnemyId =
   | 'flyer'
   | 'healer'
   | 'shield'
+  | 'walker'
+  | 'heavy'
+  | 'jet'
+  | 'bomber'
+  | 'gyro'
+  | 'balloon'
   | 'boss1'
   | 'boss2'
   | 'boss3'
@@ -52,6 +58,8 @@ export interface TowerDef {
   air: boolean
   ground: boolean
   shotSpeed: number
+  /** Damage multiplier against aircraft. Omitted means full damage. */
+  airMul?: number
   tiers: [Tier, Tier, Tier]
 }
 
@@ -84,7 +92,22 @@ export interface EnemyDef {
   shieldRegen: number
   tint: string
   accent: string
+  rig: Rig
 }
+
+export type Rig =
+  | 'foot'
+  | 'buggy'
+  | 'car'
+  | 'tank'
+  | 'truck'
+  | 'walker'
+  | 'mech'
+  | 'plane'
+  | 'jet'
+  | 'bomber'
+  | 'gyro'
+  | 'balloon'
 
 export interface WaveGroup {
   kind: EnemyId
@@ -160,6 +183,8 @@ export interface Enemy {
   reward: number
   leak: number
   flying: boolean
+  /** Perpendicular offset from the road. Aircraft use this so they are not on the dirt. */
+  lane: number
   radius: number
   slowT: number
   slowMul: number
@@ -239,6 +264,7 @@ export type GameEvent =
   | { t: 'upgrade' }
   | { t: 'win' }
   | { t: 'lose' }
+  | { t: 'air' }
 
 export interface HistoryRow {
   wave: number

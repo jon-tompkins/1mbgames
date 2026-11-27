@@ -12,6 +12,7 @@ import {
   TOWERS,
   getLevel,
   getLevels,
+  targetClass,
   waveGroups,
 } from './game/content'
 import { drawCatUnit, drawTower } from './game/draw'
@@ -34,6 +35,7 @@ import {
 } from './game/engine'
 import { dist2, WORLD, type Vec } from './game/geom'
 import { enemyLabel, mapCanvas, renderBackdrop, renderPlay, renderScene, renderTitle, screenToWorld } from './game/render'
+import { bindArmory, GLOBAL_COPY, nextCost, PERK_MAX, specialBlurb, STAT_COPY, type ArmoryState, type StatKey, type TowerPerks } from './game/armory'
 import type { AbilityId, Cue, Match, TowerId } from './game/types'
 
 const params = new URLSearchParams(location.search)
@@ -50,7 +52,7 @@ const ctx: CanvasRenderingContext2D =
     throw new Error('Canvas is unavailable')
   })()
 
-type Screen = 'title' | 'levels' | 'cutscene' | 'play' | 'result'
+type Screen = 'title' | 'levels' | 'cutscene' | 'play' | 'result' | 'armory'
 let screen: Screen = 'title'
 let match: Match | null = null
 let speed: 1 | 2 = 1
@@ -67,10 +69,16 @@ let previewSig = ''
 let toastUntil = 0
 let restartArmed = false
 
+const HOLDS = 6
+
 interface Save {
   seenIntro: boolean
   unlocked: number
   stars: number[]
+  bank: number
+  first: boolean[]
+  perfect: boolean[]
+  armory: ArmoryState
   muted: boolean
 }
 
@@ -118,25 +126,85 @@ function mustCanvas(id: string): HTMLCanvasElement {
   return node
 }
 
+function blankPerks(): TowerPerks {
+  return { dmg: 0, range: 0, rate: 0, special: 0 }
+}
 function freshSave(): Save {
-  return { seenIntro: false, unlocked: 1, stars: [0, 0, 0, 0, 0], muted: false }
+  return {
+    seenIntro: false,
+    unlocked: 1,
+    stars: Array(HOLDS).fill(0),
+    bank: 0,
+    first: Array(HOLDS).fill(false),
+    perfect: Array(HOLDS).fill(false),
+    armory: { gold: 0, lives: 0, towers: {} },
+    muted: false,
+  }
 }
 function loadSave(): Save {
   try {
     const raw = localStorage.getItem(SAVE_KEY)
     if (!raw) return freshSave()
-    const parsed = JSON.parse(raw) as Partial<Save>
-    const stars = [0, 0, 0, 0, 0]
-    for (let i = 0; i < 5; i++) stars[i] = clampStar(parsed.stars?.[i])
+    const parsed = JSON.parse(raw) as Partial<Save> & { stars?: number[] }
+    const stars = Array(HOLDS).fill(0)
+    for (let i = 0; i < HOLDS; i++) stars[i] = clampStar(parsed.stars?.[i])
+    const first = Array(HOLDS).fill(false)
+    const perfect = Array(HOLDS).fill(false)
+    let bank = Number(parsed.bank)
+    const migrated = !Number.isFinite(bank)
+    if (migrated) {
+      bank = 0
+      for (let i = 0; i < HOLDS; i++) {
+        bank += stars[i] ?? 0
+        if ((stars[i] ?? 0) > 0) {
+          bank += 2
+          first[i] = true
+        }
+        if ((stars[i] ?? 0) >= 3) {
+          bank += 1
+          perfect[i] = true
+        }
+      }
+    } else {
+      for (let i = 0; i < HOLDS; i++) {
+        first[i] = Boolean(parsed.first?.[i])
+        perfect[i] = Boolean(parsed.perfect?.[i])
+      }
+    }
+    const armory: ArmoryState = {
+      gold: clampRank(parsed.armory?.gold),
+      lives: clampRank(parsed.armory?.lives),
+      towers: {},
+    }
+    const towers = parsed.armory?.towers ?? {}
+    for (const id of Object.keys(towers) as TowerId[]) {
+      const row = towers[id]
+      if (!row) continue
+      armory.towers[id] = {
+        dmg: clampRank(row.dmg),
+        range: clampRank(row.range),
+        rate: clampRank(row.rate),
+        special: clampRank(row.special),
+      }
+    }
     return {
       seenIntro: Boolean(parsed.seenIntro),
-      unlocked: Math.min(5, Math.max(1, Number(parsed.unlocked) || 1)),
+      unlocked: Math.min(HOLDS, Math.max(1, Number(parsed.unlocked) || 1)),
       stars,
+      bank,
+      first,
+      perfect,
+      armory,
       muted: Boolean(parsed.muted),
     }
   } catch {
     return freshSave()
   }
+}
+function clampRank(value: unknown): number {
+  const n = Number(value)
+  if (!Number.isFinite(n)) return 0
+  return Math.max(0, Math.min(PERK_MAX, Math.floor(n)))
 }
 function clampStar(value: unknown): number {
   const n = typeof value === 'number' ? value : 0
@@ -167,13 +235,15 @@ const FIELD: Record<string, string> = {
 }
 
 const LOADOUT: { id: TowerId; need: number; short: string; role: string }[] = [
-  { id: 'crumb', need: 1, short: 'Cannon', role: 'Basic shots along the road' },
-  { id: 'gatling', need: 1, short: 'Gun', role: 'Fast, weak shots' },
-  { id: 'frost', need: 1, short: 'Mint', role: 'Slows cats on the road' },
-  { id: 'mortar', need: 2, short: 'Mortar', role: 'Splash. Misses sky-cats' },
-  { id: 'sniper', need: 3, short: 'Rifle', role: 'Long range. Hurts armor' },
-  { id: 'press', need: 4, short: 'Press', role: 'Earns crumbs over time' },
-  { id: 'banner', need: 5, short: 'Banner', role: 'Buffs nearby towers' },
+  { id: 'crumb', need: 1, short: 'Cannon', role: 'Ground. Shells along the road' },
+  { id: 'gatling', need: 1, short: 'Gun', role: 'Both. Fast tracers, softer on aircraft' },
+  { id: 'frost', need: 1, short: 'Mint', role: 'Ground. Slows a clump on the road' },
+  { id: 'mortar', need: 2, short: 'Mortar', role: 'Ground. Arcing splash' },
+  { id: 'flak', need: 2, short: 'Flak', role: 'Air only. Bursts among aircraft' },
+  { id: 'sniper', need: 3, short: 'Rifle', role: 'Both. Long range, softer on aircraft' },
+  { id: 'sam', need: 3, short: 'SAM', role: 'Air only. Homing missiles' },
+  { id: 'press', need: 4, short: 'Press', role: 'Camp. Earns crumbs over time' },
+  { id: 'banner', need: 5, short: 'Banner', role: 'Camp. Buffs nearby towers' },
 ]
 
 const ABILITY_NEED: Record<AbilityId, number> = { bomb: 1, glue: 2, drum: 3 }
@@ -273,6 +343,7 @@ function setScreen(next: Screen) {
   screen = next
   show('title', next === 'title')
   show('levels', next === 'levels')
+  show('armory', next === 'armory')
   show('cutscene', next === 'cutscene')
   show('result', next === 'result')
   show('hud', next === 'play')
@@ -285,6 +356,8 @@ function setScreen(next: Screen) {
 
 function showTitle() {
   closeModal()
+  const stars = document.getElementById('title-stars')
+  if (stars) stars.textContent = `${save.bank} stars in the armory`
   setScreen('title')
 }
 
@@ -292,6 +365,80 @@ function showLevels() {
   closeModal()
   buildLevelGrid()
   setScreen('levels')
+}
+
+function perkRow(id: TowerId): TowerPerks {
+  return save.armory.towers[id] ?? blankPerks()
+}
+
+function showArmory() {
+  closeModal()
+  paintArmory()
+  setScreen('armory')
+}
+
+function paintArmory() {
+  must('armory-bank').textContent = `${save.bank} stars`
+  const root = must('armory-body')
+  root.innerHTML = ''
+  const globals = document.createElement('div')
+  globals.className = 'armory-block'
+  globals.innerHTML = '<h3>The burrow</h3>'
+  for (const key of ['gold', 'lives'] as const) {
+    const level = save.armory[key]
+    const cost = nextCost(level)
+    const copy = GLOBAL_COPY[key]
+    const row = document.createElement('div')
+    row.className = 'perk'
+    const gain = copy[2][Math.min(level, 2)] ?? copy[2][0]
+    row.innerHTML = `<div><b>${copy[0]}</b><span>${copy[1]} ${level ? `Rank ${level}: +${gain}.` : ''}</span></div>`
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'btn'
+    button.textContent = cost == null ? 'Max' : `${cost} ★`
+    button.disabled = cost == null || save.bank < cost
+    button.addEventListener('click', () => {
+      if (cost == null || save.bank < cost) return
+      save.bank -= cost
+      save.armory[key] = level + 1
+      writeSave()
+      paintArmory()
+    })
+    row.append(button)
+    globals.append(row)
+  }
+  root.append(globals)
+  for (const item of LOADOUT) {
+    const block = document.createElement('div')
+    block.className = 'armory-block'
+    const perk = perkRow(item.id)
+    block.innerHTML = `<h3>${TOWERS[item.id].name} <em>${targetClass(item.id)}</em></h3>`
+    for (const stat of ['dmg', 'range', 'rate', 'special'] as StatKey[]) {
+      const level = perk[stat]
+      const cost = nextCost(level)
+      const row = document.createElement('div')
+      row.className = 'perk'
+      const blurb = stat === 'special' ? specialBlurb(item.id) : STAT_COPY[stat].blurb
+      row.innerHTML = `<div><b>${stat === 'special' ? 'Special' : STAT_COPY[stat].name}</b><span>${blurb}${level ? ` · rank ${level}` : ''}</span></div>`
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.className = 'btn'
+      button.textContent = cost == null ? 'Max' : `${cost} ★`
+      button.disabled = cost == null || save.bank < cost
+      button.addEventListener('click', () => {
+        if (cost == null || save.bank < cost) return
+        save.bank -= cost
+        const next = perkRow(item.id)
+        next[stat] = level + 1
+        save.armory.towers[item.id] = next
+        writeSave()
+        paintArmory()
+      })
+      row.append(button)
+      block.append(row)
+    }
+    root.append(block)
+  }
 }
 
 function playCutscene(id: string, next: () => void) {
@@ -340,7 +487,13 @@ function advanceCue() {
   afterCue()
 }
 
+function setDrawer(open: boolean) {
+  must('drawer').classList.toggle('open', open)
+  must('build-tab').classList.toggle('hidden', open)
+}
+
 function startLevel(id: string) {
+  bindArmory(save.armory)
   match = createMatch(id)
   speed = 1
   paused = false
@@ -352,8 +505,9 @@ function startLevel(id: string) {
   previewSig = ''
   restartArmed = false
   setScreen('play')
+  setDrawer(!document.documentElement.classList.contains('compact'))
   if (document.documentElement.classList.contains('compact') && match.level.index === 0) {
-    toast('Tap a tower, then a pad', 2800)
+    toast('Drag a tower onto a pad, or tap then tap', 3200)
   }
   show('pause-layer', false)
   updateHud()
@@ -384,10 +538,23 @@ function unlocksBetween(before: number, after: number): UnlockNote[] {
   return notes
 }
 
+let lastGain = 0
+
 function saveWin(index: number, stars: number): UnlockNote[] {
   const before = save.unlocked
   save.stars[index] = Math.max(save.stars[index] ?? 0, stars)
-  save.unlocked = Math.max(save.unlocked, Math.min(5, index + 2))
+  let gain = stars
+  if (!save.first[index]) {
+    gain += 2
+    save.first[index] = true
+  }
+  if (stars >= 3 && !save.perfect[index]) {
+    gain += 1
+    save.perfect[index] = true
+  }
+  lastGain = gain
+  save.bank += gain
+  save.unlocked = Math.max(save.unlocked, Math.min(HOLDS, index + 2))
   writeSave()
   buildCards()
   return unlocksBetween(before, save.unlocked)
@@ -440,6 +607,7 @@ function showResult(win: boolean, stars: number, levelIndex: number) {
   if (match) {
     for (const [label, value] of [
       ['Lives', `${match.lives}/${match.maxLives}`],
+      ['Stars earned', win ? `+${lastGain}  (bank ${save.bank})` : '0'],
       ['Sent home', String(match.kills)],
       ['Crumbs', String(Math.round(match.earned))],
     ] as const) {
@@ -466,7 +634,7 @@ function hitWorld(cssRadius: number, floor: number): number {
 
 function slotAt(p: Vec): number | null {
   if (!match) return null
-  const reach = hitWorld(22, 36)
+  const reach = Math.max(56, hitWorld(28, 56))
   let best = -1
   let bestD = reach * reach
   match.level.slots.forEach((slot, index) => {
@@ -588,9 +756,9 @@ function howHtml(): string {
         <h3>The hold</h3>
         <p>Cats march the dirt road toward the cheese door. Each one that arrives costs lives. Last life lost, the couch is theirs.</p>
         <h3>Building</h3>
-        <p>Pick a tower, then a stone pad. The ring is its reach. Upgrade twice, or sell for 60% of what you spent.</p>
-        <h3>Sky-cats</h3>
-        <p>Cannons, mortars, mint, and glue ignore anything airborne. Whiskerguns and the Longtail Rifle do not.</p>
+        <p>Open Build, then drag a weapon onto a pad. Or tap it, then tap a pad. Green pads are open. The ring is its reach. Upgrade twice, or sell for 60% of what you spent.</p>
+        <h3>Sky</h3>
+        <p>Cannons, mortars, and mint only see the road. Flak and the missile battery only see aircraft. The gun and the rifle see both, and hit aircraft a bit softer.</p>
       </div>
       <div>
         <h3>Waves</h3>
@@ -598,7 +766,7 @@ function howHtml(): string {
         <h3>Abilities</h3>
         <p>Cheese Bomb splashes any cat. Glue Pot sticks to the road. War Drum speeds every tower for a moment.</p>
         <h3>Stars</h3>
-        <p>Clear the hold for one star. Keep 40% of your lives for two. Keep 75% for three.</p>
+        <p>A clear pays 1 star, 40% lives left pays 2, 75% pays 3. The first clear of a hold pays 2 extra, and the first perfect clear pays 1 more. Spend them in the Armory. They stay on this device.</p>
       </div>
     </div>
     <h3>Keys</h3>
@@ -676,15 +844,59 @@ function buildCards() {
     const price = document.createElement('div')
     price.className = 'pr'
     price.innerHTML = `<i></i>${def.cost}`
-    button.append(icon, name, price)
-    button.addEventListener('click', () => {
-      placing = placing === id ? null : id
-      selected = null
-      arming = null
-      frame.classList.remove('cross')
-    })
+    const badge = document.createElement('span')
+    badge.className = `badge ${targetClass(id)}`
+    badge.textContent = targetClass(id) === 'both' ? 'both' : targetClass(id) === 'air' ? 'air' : targetClass(id) === 'ground' ? 'ground' : 'camp'
+    button.append(badge, icon, name, price)
+    button.addEventListener('pointerdown', (event) => beginDrag(event, id, button))
     row.appendChild(button)
   }
+}
+
+let drag: { id: TowerId; pid: number; x: number; y: number; moved: boolean } | null = null
+
+function beginDrag(event: PointerEvent, id: TowerId, button: HTMLButtonElement) {
+  if (event.button !== 0) return
+  event.preventDefault()
+  drag = { id, pid: event.pointerId, x: event.clientX, y: event.clientY, moved: false }
+  button.setPointerCapture(event.pointerId)
+  const move = (ev: PointerEvent) => {
+    if (!drag || ev.pointerId !== drag.pid) return
+    if (Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) > 8) {
+      drag.moved = true
+      placing = drag.id
+      selected = null
+      arming = null
+      hover = screenToWorld(canvas, ev.clientX, ev.clientY)
+    }
+  }
+  const up = (ev: PointerEvent) => {
+    if (!drag || ev.pointerId !== drag.pid) return
+    button.removeEventListener('pointermove', move)
+    button.removeEventListener('pointerup', up)
+    button.removeEventListener('pointercancel', up)
+    const moved = drag.moved
+    const kind = drag.id
+    drag = null
+    if (!moved) {
+      placing = placing === kind ? null : kind
+      selected = null
+      return
+    }
+    const p = screenToWorld(canvas, ev.clientX, ev.clientY)
+    const overMenu = document.getElementById('drawer')?.contains(document.elementFromPoint(ev.clientX, ev.clientY))
+    const slot = overMenu ? null : slotAt(p)
+    if (match && slot != null && !match.towers.some((t) => t.slot === slot)) {
+      const res = tryBuild(match, slot, kind)
+      if (!res.ok && res.reason) toast(res.reason)
+      else selected = match.towers[match.towers.length - 1]?.id ?? null
+    }
+    placing = null
+    hover = null
+  }
+  button.addEventListener('pointermove', move)
+  button.addEventListener('pointerup', up)
+  button.addEventListener('pointercancel', up)
 }
 
 function buildLevelGrid() {
@@ -808,7 +1020,7 @@ function updateHud() {
     const def = TOWERS[placing]
     const role = LOADOUT.find((item) => item.id === placing)?.role ?? def.blurb
     const tier = def.tiers[0]
-    infoTitle.textContent = def.name
+    infoTitle.textContent = `${def.name} · ${targetClass(placing)}`
     infoStats.textContent = `${role} · ${tier.damage} dmg · range ${tier.range}`
     infoActions.classList.add('hidden')
   } else if (match.level.index === 0 && match.phase === 'prep' && match.towers.length === 0) {
@@ -914,7 +1126,13 @@ mustButton('story').addEventListener('click', () => {
   playCutscene('intro', showTitle)
 })
 mustButton('how').addEventListener('click', () => openModal('How to play', howHtml()))
+mustButton('title-armory').addEventListener('click', showArmory)
+mustButton('map-armory').addEventListener('click', showArmory)
+mustButton('armory-back').addEventListener('click', showLevels)
 mustButton('back-title').addEventListener('click', showTitle)
+mustButton('build-tab').addEventListener('click', () => setDrawer(true))
+mustButton('drawer-close').addEventListener('click', () => setDrawer(false))
+mustButton('air-close').addEventListener('click', () => show('aircard', false))
 mustButton('skip').addEventListener('click', (event) => {
   event.stopPropagation()
   afterCue()
@@ -1096,6 +1314,7 @@ function frameLoop(now: number) {
   if (match && screen === 'play') {
     for (const event of match.events) {
       if (event.t === 'wave') showBanner(event.boss ?? `Wave ${event.n}`, Boolean(event.boss))
+      if (event.t === 'air') show('aircard', true)
     }
     sfx.consume(match.events)
     match.events.length = 0

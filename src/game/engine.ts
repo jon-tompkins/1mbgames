@@ -14,17 +14,23 @@ import {
   bombDamage,
   getLevel,
 } from './content'
+import { bonusGold, bonusLives, towerPerk } from './armory'
 import { dist, dist2, distToPath, mulberry32, pointAt } from './geom'
 import type { AbilityId, Enemy, EnemyId, Match, Shot, Tower, TowerId } from './types'
 
 export const STEP = 1 / 60
 
 const NOTICES: Partial<Record<EnemyId, string>> = {
-  armor: 'Iron Toms shrug off weak shots. A rifle ignores a lot of that plate.',
-  swarm: 'Pouncelets come in a crowd. Splash and fast guns thin them out.',
-  flyer: 'Sky Moggies sail over cannons, mortars, mint, and glue. Whiskerguns and rifles can see them.',
-  healer: 'Field Nurses mend the cats beside them. A splash catches the whole clump.',
-  shield: 'Buckler bubbles soak hits until they pop. Then the cat is ordinary.',
+  armor: 'Armored cars shrug off weak shots. A rifle ignores a lot of that plate.',
+  swarm: 'Pounce squads come in a crowd. Splash and fast guns thin them out.',
+  flyer: 'Paper planes sail over cannons, mortars, and mint. Flak, missiles, guns, and rifles can see them.',
+  healer: 'Aid trucks mend the cats beside them. A splash catches the whole clump.',
+  shield: 'Tin tanks soak hits in their plates until the plates fail.',
+  walker: 'Walkers stride over ruts. They are armored, but they still use the road.',
+  heavy: 'Heavy mechs are slow and plated. Save the rifle and the mortar for them.',
+  jet: 'Jets are fast and thin. A flak burst or a missile is kinder than hoping.',
+  bomber: 'Bombers are fat in the sky. They ignore the road completely.',
+  balloon: 'Balloons drift. They take a lot of sky-shots and they do not hurry.',
 }
 
 export function starCount(lives: number, max: number): number {
@@ -40,9 +46,9 @@ export function createMatch(levelId: string): Match {
   const n = level.waves.length
   return {
     level,
-    gold: level.gold,
-    lives: level.lives,
-    maxLives: level.lives,
+    gold: level.gold + bonusGold(),
+    lives: level.lives + bonusLives(),
+    maxLives: level.lives + bonusLives(),
     phase: 'prep',
     waveIndex: -1,
     interLeft: 0,
@@ -99,26 +105,48 @@ export function towerStats(match: Match, tower: Tower): Stats {
     for (const other of match.towers) {
       if (other.kind !== 'banner') continue
       const aura = TOWERS.banner.tiers[other.tier]
-      if (dist(other, tower) <= aura.range && aura.buffDmg >= best) {
-        best = aura.buffDmg
-        dmg = 1 + aura.buffDmg
+      const buff = aura.buffDmg + towerPerk('banner').special * 0.05
+      if (dist(other, tower) <= aura.range && buff >= best) {
+        best = buff
+        dmg = 1 + buff
         rate = 1 + aura.buffRate
         range = 1 + aura.buffRange
       }
     }
   }
   if (match.drumLeft > 0 && tower.kind !== 'press' && tower.kind !== 'banner') rate *= DRUM_MULT
+  const perk = towerPerk(tower.kind)
+  dmg *= 1 + 0.12 * perk.dmg
+  rate *= 1 + 0.1 * perk.rate
+  range *= 1 + 0.08 * perk.range
+  let splash = tier.splash
+  let slow = tier.slow
+  let slowDur = tier.slowDur
+  let pierce = tier.pierce
+  let gold = tier.gold
+  let buffDmg = tier.buffDmg
+  const special = perk.special
+  if (special > 0) {
+    if (tower.kind === 'crumb') splash += 10 * special
+    else if (tower.kind === 'mortar' || tower.kind === 'flak') splash *= 1 + 0.16 * special
+    else if (tower.kind === 'frost') {
+      slow *= 1 - 0.08 * special
+      slowDur += 0.35 * special
+    } else if (tower.kind === 'sniper' || tower.kind === 'sam') pierce = Math.min(1, pierce + 0.16 * special)
+    else if (tower.kind === 'press') gold += 3 * special
+    else if (tower.kind === 'banner') buffDmg += 0.05 * special
+  }
   return {
     damage: tier.damage * dmg,
     rate: tier.rate * rate,
     range: tier.range * range,
-    splash: tier.splash,
-    slow: tier.slow,
-    slowDur: tier.slowDur,
-    pierce: tier.pierce,
-    gold: tier.gold,
+    splash,
+    slow,
+    slowDur,
+    pierce,
+    gold,
     goldEvery: tier.goldEvery,
-    buffDmg: tier.buffDmg,
+    buffDmg,
     buffRate: tier.buffRate,
     buffRange: tier.buffRange,
   }
@@ -137,6 +165,10 @@ function uid(match: Match): number {
 }
 
 function note(match: Match, kind: EnemyId) {
+  if (ENEMIES[kind].flying && !match.seen.__air) {
+    match.seen.__air = true
+    match.events.push({ t: 'air' })
+  }
   if (match.seen[kind]) return
   const text = NOTICES[kind]
   if (!text) return
@@ -147,9 +179,16 @@ function note(match: Match, kind: EnemyId) {
 
 function placeOnPath(match: Match, enemy: Enemy) {
   const p = pointAt(match.level.path, enemy.dist)
+  enemy.angle = p.angle
+  if (enemy.lane !== 0) {
+    const nx = Math.cos(p.angle + Math.PI / 2)
+    const ny = Math.sin(p.angle + Math.PI / 2)
+    enemy.x = p.x + nx * enemy.lane
+    enemy.y = p.y + ny * enemy.lane
+    return
+  }
   enemy.x = p.x
   enemy.y = p.y
-  enemy.angle = p.angle
 }
 
 function spawnEnemy(match: Match, kind: EnemyId, wave: number, atDist: number, summoned: boolean) {
@@ -175,6 +214,7 @@ function spawnEnemy(match: Match, kind: EnemyId, wave: number, atDist: number, s
     reward,
     leak: def.leak,
     flying: def.flying,
+    lane: def.flying ? ((match.nextId % 5) - 2) * 28 : 0,
     radius: def.radius,
     slowT: 0,
     slowMul: 1,
@@ -415,12 +455,23 @@ function pickTarget(match: Match, tower: Tower, range: number): Enemy | null {
   return best
 }
 
+function airDamage(tower: Tower, stats: Stats, target: Enemy): number {
+  if (!target.flying) return stats.damage
+  const def = TOWERS[tower.kind]
+  let mul = def.airMul ?? 1
+  const special = towerPerk(tower.kind).special
+  if (tower.kind === 'gatling') mul = Math.min(1, mul + 0.1 * special)
+  if (tower.kind === 'sniper') mul = Math.min(1, mul + 0.06 * special)
+  return stats.damage * mul
+}
+
 function fire(match: Match, tower: Tower, stats: Stats, target: Enemy) {
   const def = TOWERS[tower.kind]
+  const damage = airDamage(tower, stats, target)
   tower.angle = Math.atan2(target.y - tower.y, target.x - tower.x)
   match.events.push({ t: 'shoot', kind: tower.kind, x: tower.x, y: tower.y, angle: tower.angle })
   if (def.shotSpeed <= 0) {
-    damageEnemy(target, stats.damage, stats.pierce)
+    damageEnemy(target, damage, stats.pierce)
     match.events.push({ t: 'tracer', x1: tower.x, y1: tower.y, x2: target.x, y2: target.y })
     match.events.push({ t: 'hit', kind: tower.kind, x: target.x, y: target.y, splash: 0 })
     return
@@ -430,7 +481,7 @@ function fire(match: Match, tower: Tower, stats: Stats, target: Enemy) {
     kind: tower.kind,
     x: tower.x,
     y: tower.y,
-    damage: stats.damage,
+    damage,
     splash: stats.splash,
     slow: stats.slow,
     slowDur: stats.slowDur,

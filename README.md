@@ -58,7 +58,7 @@ Kitten Scouts, Alley Runners (fast), Iron Toms (armor), Pouncelets (swarms), Sky
 4. **Yarnworks Yard** — 13 waves. Shields, and a colonel who keeps making more cats.
 5. **Moonlit Siege** — 15 waves. Every trick they have, and the general who thought of them.
 
-`npm test` plays all five holds headlessly with a scripted defender (and a cannon-only defender, who should win the meadow and lose the rest).
+`npm test` plays every hold headlessly with a scripted defender (and a cannon-only defender, who should win the meadow and lose the later holds).
 
 ## Deploy on Vercel
 
@@ -66,6 +66,7 @@ The repo is a static Vite site. `vercel.json` sets the framework, build, and out
 
 - Build command: `npm run build`
 - Output directory: `dist`
+- `npm run build` fails if `dist/` is over 1,000,000 bytes raw, and prints the raw and gzip totals.
 
 Import the project in Vercel and deploy. No environment variables are required. The production file is a single `index.html`, so a static host that serves that file is enough.
 
@@ -78,4 +79,4 @@ npm run build    # dist/index.html
 npm run preview  # serve the build on port 8735
 ```
 
-`?bot=1` spectates the scripted defender. `?level=meadow` (or `barley`, `creek`, `yarn`, `siege`) jumps into a hold. `?mute=1` starts quiet. `?skip=1` skips story scenes.
+`?bot=1` spectates the scripted defender. `?level=meadow` (or `barley`, `creek`, `yarn`, `siege`, `kite`) jumps into a hold. `?mute=1` starts quiet. `?skip=1` skips story scenes.
