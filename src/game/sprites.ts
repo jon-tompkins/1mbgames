@@ -13,6 +13,20 @@ export function spritesLoaded(): boolean {
 }
 
 const patterns = new Map<string, CanvasPattern | null>()
+const slices = new Map<string, HTMLCanvasElement>()
+
+function sliceOf(name: SpriteName): HTMLCanvasElement | null {
+  if (!spritesLoaded()) return null
+  const hit = slices.get(name)
+  if (hit) return hit
+  const f = SPRITE_FRAMES[name]
+  const canvas = document.createElement('canvas')
+  canvas.width = f.w
+  canvas.height = f.h
+  canvas.getContext('2d')?.drawImage(img, f.x, f.y, f.w, f.h, 0, 0, f.w, f.h)
+  slices.set(name, canvas)
+  return canvas
+}
 
 function frameCanvas(name: SpriteName): HTMLCanvasElement | null {
   if (!spritesLoaded()) return null
@@ -56,7 +70,9 @@ export function drawSprite(
     ctx.fill()
   }
   if (flip) ctx.scale(-1, 1)
-  ctx.drawImage(img, f.x, f.y, f.w, f.h, -w / 2, -height, w, height)
+  const slice = sliceOf(name)
+  if (slice) ctx.drawImage(slice, -w / 2, -height, w, height)
+  else ctx.drawImage(img, f.x, f.y, f.w, f.h, -w / 2, -height, w, height)
   ctx.restore()
   return w
 }

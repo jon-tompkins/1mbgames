@@ -656,11 +656,11 @@ html.portrait-phone #rotate { display: flex; }
   flex-direction: column;
   align-items: stretch;
   justify-content: flex-start;
-  padding: 12px;
+  padding: 0 0 12px;
   pointer-events: auto;
 }
 #armory-body {
-  width: min(960px, 100%);
+  width: min(960px, calc(100% - 24px));
   margin: 0 auto;
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -977,7 +977,7 @@ html.compact .sheet p, html.compact .sheet li { font-size: 13px; }
 }
 #skirmish {
   margin: 12px auto 0;
-  width: min(720px, 100%);
+  width: min(980px, 100%);
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -989,8 +989,9 @@ html.compact .sheet p, html.compact .sheet li { font-size: 13px; }
   color: #fff6e4;
 }
 #skirmish h3 { margin: 0 8px 0 0; }
-#skirmish p { margin: 0; flex: 1 1 180px; font-size: 13px; color: #f0ddb8; }
-#skirmish label { font-size: 13px; font-weight: 700; }
+#skirmish p { margin: 0; flex: 1 1 160px; font-size: 13px; color: #f0ddb8; }
+.skirmish-controls { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; }
+#skirmish label { font-size: 13px; font-weight: 700; white-space: nowrap; }
 #seed {
   margin-left: 6px;
   min-height: 36px;
@@ -1009,14 +1010,33 @@ html.touch .keys { display: none; }
   max-height: calc(100% - 12px);
   overflow: hidden;
 }
-#modal-body { overflow: auto; min-height: 0; flex: 1 1 auto; }
+#modal-body { overflow: auto; min-height: 0; flex: 1 1 auto; padding-bottom: 12px; }
+#modal-body.can-scroll { padding-bottom: 40px; }
+#modal-body.can-scroll::after {
+  content: '';
+  position: sticky;
+  left: 0;
+  bottom: 0;
+  display: block;
+  height: 22px;
+  margin-top: -22px;
+  background: linear-gradient(transparent, #f3e0be);
+  pointer-events: none;
+}
 #modal-close { flex: none; margin-top: 8px; }
 #armory .levels-head {
   position: sticky;
   top: 0;
-  z-index: 2;
-  background: rgba(20, 14, 10, 0.94);
-  padding: 8px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  background: #1c140e;
+  padding: 8px 10px;
 }
+#armory .levels-head h2 { margin: 0; flex: 1; text-align: center; font-size: 22px; }
+#armory .levels-head p { margin: 0; font-size: 14px; white-space: nowrap; }
+#armory #armory-back { position: static; flex: none; }
 #drawer #cards { padding-top: 8px; }
 #skirmish { position: sticky; bottom: 0; z-index: 3; }

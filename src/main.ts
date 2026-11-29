@@ -222,12 +222,54 @@ function writeSave() {
   }
 }
 
+let backing = 0
+let frameEma = 16
+let backingHold = 0
+let playFrames = 0
+
+function backingCap() {
+  const dpr = window.devicePixelRatio || 1
+  const compact = document.documentElement.classList.contains('compact')
+  return compact ? Math.min(1.5, dpr) : Math.min(2, dpr)
+}
+
 function fitCanvas() {
-  const dpr = Math.min(2, window.devicePixelRatio || 1)
+  const cap = backingCap()
+  const floor = Math.min(1.25, cap)
+  if (backing <= 0) backing = cap
+  backing = Math.min(cap, Math.max(floor, backing))
   const viewW = Math.max(1, canvas.clientWidth)
   const viewH = Math.max(1, canvas.clientHeight)
-  canvas.width = Math.round(viewW * dpr)
-  canvas.height = Math.round(viewH * dpr)
+  const w = Math.max(1, Math.round(viewW * backing))
+  const h = Math.max(1, Math.round(viewH * backing))
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w
+    canvas.height = h
+  }
+}
+
+function considerBacking(rawMs: number) {
+  if (screen !== 'play') {
+    playFrames = 0
+    return
+  }
+  playFrames += 1
+  if (rawMs <= 0 || rawMs > 80 || playFrames < 10) return
+  if (backingHold > 0) {
+    backingHold -= 1
+    return
+  }
+  frameEma = frameEma * 0.8 + rawMs * 0.2
+  const cap = backingCap()
+  const floor = Math.min(1.25, cap)
+  let next = backing
+  if (frameEma > 20 && backing > floor + 0.02) next = Math.max(floor, Math.round((backing - 0.125) * 8) / 8)
+  else if (frameEma < 12 && backing < cap - 0.02) next = Math.min(cap, Math.round((backing + 0.125) * 8) / 8)
+  if (Math.abs(next - backing) < 0.02) return
+  backing = next
+  frameEma = 16
+  backingHold = 12
+  fitCanvas()
 }
 
 const FIELD: Record<string, string> = {
@@ -718,6 +760,11 @@ function toast(text: string, ms = 2400) {
   toastUntil = performance.now() + ms
 }
 
+function clearToast() {
+  toastEl.classList.add('hidden')
+  toastUntil = 0
+}
+
 function showBanner(text: string, boss = false) {
   bannerEl.textContent = text
   bannerEl.classList.toggle('boss', boss)
@@ -745,7 +792,10 @@ function onMap(p: Vec) {
     if (slot != null && !match.towers.some((t) => t.slot === slot)) {
       const res = tryBuild(match, slot, placing)
       if (!res.ok && res.reason) toast(res.reason)
-      else selected = match.towers[match.towers.length - 1]?.id ?? null
+      else {
+        selected = match.towers[match.towers.length - 1]?.id ?? null
+        clearToast()
+      }
       return
     }
     const hit = towerAt(p)
@@ -793,6 +843,10 @@ function openModal(title: string, body: string) {
   must('modal-body').innerHTML = body
   show('modal', true)
   show('fs-nudge', false)
+  requestAnimationFrame(() => {
+    const body = must('modal-body')
+    body.classList.toggle('can-scroll', body.scrollHeight > body.clientHeight + 8)
+  })
   if (screen === 'play') show('pause-layer', false)
 }
 function closeModal() {
@@ -945,7 +999,10 @@ function beginDrag(event: PointerEvent, id: TowerId, button: HTMLButtonElement) 
     if (match && slot != null && !match.towers.some((t) => t.slot === slot)) {
       const res = tryBuild(match, slot, kind)
       if (!res.ok && res.reason) toast(res.reason)
-      else selected = match.towers[match.towers.length - 1]?.id ?? null
+      else {
+        selected = match.towers[match.towers.length - 1]?.id ?? null
+        clearToast()
+      }
     }
     placing = null
     hover = null
@@ -1333,7 +1390,9 @@ let acc = 0
 let botStamp = -1
 
 function frameLoop(now: number) {
-  const dt = Math.min(0.05, (now - last) / 1000)
+  const rawMs = now - last
+  considerBacking(rawMs)
+  const dt = Math.min(0.05, rawMs / 1000)
   last = now
   const time = now / 1000
   let simDt = 0

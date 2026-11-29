@@ -2,8 +2,8 @@ import { ENEMIES, TOWERS } from './content'
 import { drawActor, drawCheeseDoor, drawPad, drawWarFlag, paintScene } from './draw'
 import { bossAlive, towerStats } from './engine'
 import { pointAt, WORLD, type Vec } from './geom'
-import { drawSprite, spritesLoaded, terrainPattern } from './sprites'
-import { fieldBase, fieldProps, paintField, paintGrassCover } from './terrain'
+import { drawSprite, spritesLoaded } from './sprites'
+import { fieldBase, fieldProps, paintField } from './terrain'
 import type { SpriteName } from './sprite-frames'
 import type { AbilityId, Cue, EnemyId, Match, SceneId, TowerId } from './types'
 
@@ -369,12 +369,7 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
   ctx.setTransform(frame.dpr, 0, 0, frame.dpr, frame.dpr * jx, frame.dpr * jy)
   const field = fieldBase(match.level.biome, match.level.id)
   ctx.fillStyle = field
-  ctx.fillRect(-20, -20, frame.viewW + 40, frame.viewH + 40)
-  const cover = terrainPattern('tex-grass')
-  if (cover) {
-    ctx.fillStyle = cover
-    ctx.fillRect(-20, -20, frame.viewW + 40, frame.viewH + 40)
-  } else paintGrassCover(ctx, frame.viewW, frame.viewH, match.level.biome, match.level.id)
+  ctx.fillRect(0, 0, frame.viewW, frame.viewH)
   ctx.setTransform(
     frame.dpr * frame.scale,
     0,
@@ -383,6 +378,7 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
     frame.dpr * (frame.ox + jx),
     frame.dpr * (frame.oy + jy),
   )
+  ctx.imageSmoothingEnabled = true
   ctx.drawImage(bake(match), 0, 0)
   ctx.save()
   ctx.globalAlpha = 0.14

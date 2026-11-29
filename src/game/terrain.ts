@@ -347,38 +347,62 @@ export function paintField(ctx: CanvasRenderingContext2D, match: Match) {
   const pts = match.level.points
   const dirt = biome === 'night' ? '#5a4a38' : biome === 'yarn' ? '#b89a6a' : '#c4925a'
   const edge = biome === 'night' ? '#2a241c' : '#5c3e24'
-  const inner = biome === 'night' ? '#a08868' : '#f0d7a4'
-  strokeRoad(ctx, pts, 78, '#4a3824')
-  strokeRoad(ctx, pts, 68, edge)
-  strokeRoad(ctx, pts, 50, dirt)
-  strokeRoad(ctx, pts, 22, inner)
-  const road = terrainPattern('tex-road')
-  if (road && pts.length > 1) {
+  strokeRoad(ctx, pts, 78, '#3a2c1c')
+  strokeRoad(ctx, pts, 66, edge)
+  strokeRoad(ctx, pts, 54, dirt)
+
+  const path = match.level.path
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  for (const side of [-1, 1] as const) {
     ctx.beginPath()
-    ctx.moveTo(pts[0]!.x, pts[0]!.y)
-    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i]!.x, pts[i]!.y)
-    ctx.lineCap = 'round'
-    ctx.lineJoin = 'round'
-    ctx.strokeStyle = road
-    ctx.lineWidth = 34
+    let drawing = false
+    const phase = rand() * 6
+    for (let d = 0; d <= path.total; d += 7) {
+      const p = pointAt(path, Math.min(path.total, d))
+      const nx = Math.cos(p.angle + Math.PI / 2)
+      const ny = Math.sin(p.angle + Math.PI / 2)
+      const wobble = Math.sin(d * 0.07 + phase) * 2.4 + Math.sin(d * 0.19 + side) * 1.2
+      const x = p.x + nx * (side * 12 + wobble)
+      const y = p.y + ny * (side * 12 + wobble)
+      const broken = Math.sin(d * 0.045 + side * 2 + phase) > 0.62
+      if (broken) {
+        drawing = false
+        continue
+      }
+      if (!drawing) {
+        ctx.moveTo(x, y)
+        drawing = true
+      } else ctx.lineTo(x, y)
+    }
+    ctx.strokeStyle = 'rgba(74, 48, 24, 0.32)'
+    ctx.lineWidth = 2.4
     ctx.stroke()
   }
 
-  const path = match.level.path
-  ctx.strokeStyle = 'rgba(90, 60, 30, 0.22)'
-  ctx.lineWidth = 1.3
-  for (let d = 14; d < path.total; d += 42) {
+  for (let i = 0; i < 36; i++) {
+    const d = rand() * path.total
     const p = pointAt(path, d)
-    const q = pointAt(path, Math.min(path.total, d + 9))
     const nx = Math.cos(p.angle + Math.PI / 2)
     const ny = Math.sin(p.angle + Math.PI / 2)
-    for (const side of [-1, 1]) {
-      const off = side * (2.5 + (d % 7) * 0.15)
-      ctx.beginPath()
-      ctx.moveTo(p.x + nx * off, p.y + ny * off)
-      ctx.lineTo(q.x + nx * off, q.y + ny * off)
-      ctx.stroke()
-    }
+    const off = (rand() - 0.5) * 28
+    ctx.fillStyle = rand() > 0.5 ? 'rgba(110, 82, 52, 0.55)' : 'rgba(70, 54, 36, 0.4)'
+    ctx.beginPath()
+    ctx.ellipse(p.x + nx * off, p.y + ny * off, 1 + rand() * 1.4, 0.7 + rand(), p.angle + rand(), 0, Math.PI * 2)
+    ctx.fill()
+  }
+
+  for (let d = 10; d < path.total; d += 16) {
+    if (rand() > 0.62) continue
+    const p = pointAt(path, d)
+    const side = rand() > 0.5 ? 1 : -1
+    const nx = Math.cos(p.angle + Math.PI / 2)
+    const ny = Math.sin(p.angle + Math.PI / 2)
+    const off = side * (30 + rand() * 8)
+    ctx.fillStyle = rand() > 0.45 ? 'rgba(62, 120, 38, 0.9)' : 'rgba(36, 84, 26, 0.85)'
+    ctx.beginPath()
+    ctx.ellipse(p.x + nx * off, p.y + ny * off, 6 + rand() * 7, 2.4 + rand() * 2, p.angle + (rand() - 0.5) * 0.6, 0, Math.PI * 2)
+    ctx.fill()
   }
 
   if (match.level.biome === 'creek') {
@@ -396,17 +420,6 @@ export function paintField(ctx: CanvasRenderingContext2D, match: Match) {
       ctx.stroke()
       ctx.restore()
     }
-  }
-
-  for (let d = 12; d < path.total; d += 28) {
-    const p = pointAt(path, d)
-    const side = rand() > 0.5 ? 1 : -1
-    const ox = Math.cos(p.angle + Math.PI / 2) * side * (4 + rand() * 12)
-    const oy = Math.sin(p.angle + Math.PI / 2) * side * (4 + rand() * 12)
-    ctx.fillStyle = 'rgba(160, 120, 70, 0.45)'
-    ctx.beginPath()
-    ctx.ellipse(p.x + ox, p.y + oy, 1.1, 0.7, p.angle, 0, Math.PI * 2)
-    ctx.fill()
   }
 
   const blocked = (x: number, y: number, pad: number) => {
