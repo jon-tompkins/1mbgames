@@ -59,6 +59,9 @@ function bake(match: Match): HTMLCanvasElement {
   const ctx = canvas.getContext('2d')
   if (!ctx) return canvas
   paintField(ctx, match)
+  for (const slot of match.level.slots) drawPad(ctx, slot.x, slot.y, 'idle', 0)
+  const props = fieldProps(match).slice().sort((a, b) => a.y - b.y)
+  for (const prop of props) drawSprite(ctx, prop.name, prop.x, prop.y, prop.h, false)
   baked.set(key, canvas)
   return canvas
 }
@@ -107,6 +110,7 @@ function stepAim(id: number, target: number, dt: number, time: number): Aim {
 }
 
 const pendingKicks: { x: number; y: number }[] = []
+let frameMs = 12
 
 function spawnBits(match: Match) {
   for (const event of match.events) {
@@ -173,7 +177,7 @@ function tickBits(dt: number) {
     bit.y += bit.vy * dt
     bit.vy += bit.kind === 'spark' ? 20 * dt : 0
   }
-  while (bits.length > 180) bits.shift()
+  while (bits.length > (frameMs > 18 ? 40 : 90)) bits.shift()
   for (let i = bits.length - 1; i >= 0; i--) if (bits[i]!.life <= 0) bits.splice(i, 1)
   for (let i = scorches.length - 1; i >= 0; i--) {
     scorches[i]!.life -= dt
@@ -206,10 +210,23 @@ function frameOf(ctx: Ctx): Frame {
   return { dpr, viewW, viewH, scale, ox: (viewW - WORLD.w * scale) / 2, oy: (viewH - WORLD.h * scale) / 2 }
 }
 
-function contentFrame(ctx: Ctx, match: Match): Frame {
-  const { dpr, viewW, viewH } = viewSize(ctx)
+function contentFrame(ctx: Ctx, match: Match, inset = { l: 0, r: 0, t: 0, b: 0 }): Frame {
+  const full = viewSize(ctx)
+  const dpr = full.dpr
+  const viewW = Math.max(80, full.viewW - inset.l - inset.r)
+  const viewH = Math.max(80, full.viewH - inset.t - inset.b)
   const worldAspect = WORLD.w / WORLD.h
-  if (Math.abs(viewW / viewH - worldAspect) < 0.06) return frameOf(ctx)
+  if (Math.abs(viewW / viewH - worldAspect) < 0.06) {
+    const scale = Math.min(viewW / WORLD.w, viewH / WORLD.h) || 1
+    return {
+      dpr,
+      viewW: full.viewW,
+      viewH: full.viewH,
+      scale,
+      ox: (viewW - WORLD.w * scale) / 2 + inset.l,
+      oy: (viewH - WORLD.h * scale) / 2 + inset.t,
+    }
+  }
   let minX = Infinity
   let minY = Infinity
   let maxX = -Infinity
@@ -269,11 +286,11 @@ function contentFrame(ctx: Ctx, match: Match): Frame {
   const scale = Math.max(viewW / bw, viewH / bh) || 1
   return {
     dpr,
-    viewW,
-    viewH,
+    viewW: full.viewW,
+    viewH: full.viewH,
     scale,
-    ox: (viewW - bw * scale) / 2 - minX * scale,
-    oy: (viewH - bh * scale) / 2 - minY * scale,
+    ox: (viewW - bw * scale) / 2 - minX * scale + inset.l,
+    oy: (viewH - bh * scale) / 2 - minY * scale + inset.t,
   }
 }
 
@@ -338,11 +355,13 @@ export interface PlayView {
 }
 
 export function renderPlay(ctx: Ctx, view: PlayView) {
+  const t0 = performance.now()
   const { match } = view
   bindActors(match.level.id === 'skirmish' ? match.level.name : match.level.id)
   spawnBits(match)
   tickBits(view.paused ? 0 : view.simDt)
-  const frame = contentFrame(ctx, match)
+  const compact = document.documentElement.classList.contains('compact')
+  const frame = contentFrame(ctx, match, compact ? { l: 72, r: 78, t: 48, b: 12 } : { l: 12, r: 88, t: 8, b: 8 })
   playCam = frame
   const jx = shake > 0.2 ? (Math.random() - 0.5) * shake : 0
   const jy = shake > 0.2 ? (Math.random() - 0.5) * shake : 0
@@ -413,7 +432,7 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
   const pulse = 0.5 + Math.sin(view.time * 3) * 0.5
   const occupied = new Set(match.towers.map((t) => t.slot))
   const afford = view.placing ? match.gold >= (TOWERS[view.placing]?.cost ?? 0) : true
-  for (let i = 0; i < match.level.slots.length; i++) {
+  if (view.placing) for (let i = 0; i < match.level.slots.length; i++) {
     if (occupied.has(i)) continue
     const slot = match.level.slots[i]!
     const near = view.hover ? (view.hover.x - slot.x) ** 2 + (view.hover.y - slot.y) ** 2 < 56 * 56 : false
@@ -452,12 +471,6 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
   }
   type Stamp = { y: number; draw: () => void }
   const stamps: Stamp[] = []
-  for (const prop of fieldProps(match)) {
-    stamps.push({
-      y: prop.y,
-      draw: () => drawSprite(ctx, prop.name, prop.x, prop.y, prop.h, false),
-    })
-  }
   for (const enemy of match.enemies) {
     const name = unitSprite[enemy.kind] ?? 'scout'
     const boss = enemy.kind.startsWith('boss')
@@ -522,7 +535,7 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
           ctx.stroke()
           ctx.restore()
         }
-        if (view.time - (puffAt.get(enemy.id) ?? -1) > (enemy.flying ? 0.45 : 0.28) && bits.length < 150) {
+        if (frameMs < 20 && view.time - (puffAt.get(enemy.id) ?? -1) > 0.55 && bits.length < 48) {
           puffAt.set(enemy.id, view.time)
           const back = -Math.cos(enemy.angle)
           const by = -Math.sin(enemy.angle)
@@ -752,6 +765,7 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
     ctx.fillRect(0, 0, WORLD.w, WORLD.h)
   }
   ctx.restore()
+  frameMs = frameMs * 0.82 + (performance.now() - t0) * 0.18
 }
 
 function midpointSlot(match: Match): Vec | null {

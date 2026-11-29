@@ -187,8 +187,11 @@ function placeOnPath(match: Match, enemy: Enemy) {
     enemy.y = p.y + ny * enemy.lane
     return
   }
-  enemy.x = p.x
-  enemy.y = p.y
+  const nx = Math.cos(p.angle + Math.PI / 2)
+  const ny = Math.sin(p.angle + Math.PI / 2)
+  const sep = ((enemy.id % 5) - 2) * 6
+  enemy.x = p.x + nx * sep
+  enemy.y = p.y + ny * sep
 }
 
 function spawnEnemy(match: Match, kind: EnemyId, wave: number, atDist: number, summoned: boolean) {

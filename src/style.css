@@ -593,6 +593,8 @@ html.portrait-phone #rotate { display: flex; }
   width: min(176px, 42vw);
   display: flex;
   flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
   gap: 6px;
   padding: 8px 8px 8px calc(8px + var(--safe-l));
   border-radius: 0 14px 14px 0;
@@ -698,7 +700,8 @@ html.portrait-phone #rotate { display: flex; }
   font-size: 13px;
 }
 #fs-nudge button {
-  min-height: 36px;
+  min-height: 44px;
+  min-width: 44px;
   border: 0;
   border-radius: 999px;
   background: #e0a23a;
@@ -706,7 +709,7 @@ html.portrait-phone #rotate { display: flex; }
   font-weight: 700;
   padding: 0 10px;
 }
-#fs-nudge-x { background: transparent; color: #fff6e4; min-width: 36px; }
+#fs-nudge-x { background: transparent; color: #fff6e4; min-width: 44px; min-height: 44px; }
 html.standalone #fs-nudge,
 html.standalone #full,
 html.standalone #title-full { display: none !important; }
@@ -804,13 +807,16 @@ html.compact #dock {
   padding: 0;
   pointer-events: none;
 }
-html.compact #cards {
+html.compact #cards, #drawer #cards {
   position: static;
   width: auto;
+  flex: 1 1 auto;
+  min-height: 0;
   display: flex;
   flex-direction: column;
+  justify-content: flex-start;
   gap: 4px;
-  padding: 0;
+  padding: 8px 0 8px;
   overflow: auto;
   background: transparent;
   pointer-events: auto;
@@ -824,7 +830,7 @@ html.compact .card {
   border-radius: 8px;
   box-shadow: none;
 }
-html.compact .card canvas { height: 26px; }
+html.compact .card canvas { height: 48px; width: auto; max-width: 100%; object-fit: contain; margin: 0 auto; }
 html.compact .card .nm { display: block; font-size: 11px; line-height: 1.05; }
 html.compact .card .full { display: none; }
 html.compact .card .short { display: block; }
@@ -888,16 +894,16 @@ html.compact #btn-sell { min-height: 40px; font-size: 13px; padding: 6px 10px; }
 
 html.compact #bossbar { top: calc(var(--hud-top) + 4px); width: min(240px, 46vw); }
 html.compact #toast {
-  top: 44px;
-  left: calc(var(--safe-l) + var(--rail) + 8px);
+  top: 52px;
+  left: 50%;
   right: auto;
-  transform: none;
-  max-width: 190px;
+  transform: translateX(-50%);
+  max-width: min(260px, 46vw);
   font-size: 12px;
   padding: 4px 8px;
   border-radius: 8px;
 }
-html.compact #banner { font-size: 28px; top: 38%; }
+html.compact #banner { font-size: 16px; top: 6px; animation-duration: 0.9s; }
 
 html.compact .title-card {
   margin: auto auto auto max(12px, var(--safe-l));
@@ -909,10 +915,17 @@ html.compact .tag { font-size: 14px; margin: 6px 0 10px; }
 html.compact .eyebrow { font-size: 11px; }
 
 html.compact #levels {
-  padding: 44px 8px 8px;
+  height: 100%;
+  padding: 8px 8px 0;
   gap: 6px;
-  justify-content: center;
+  justify-content: flex-start;
+  align-items: stretch;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
+html.compact #levels .levels-head { position: sticky; top: 0; z-index: 2; background: rgba(20, 14, 10, 0.88); padding: 4px 48px 6px; }
+html.compact .level-grid { grid-template-columns: repeat(3, 1fr); }
+html.compact .level canvas { max-height: 46px; object-fit: cover; }
 html.compact .levels-head h2 { font-size: 22px; }
 html.compact .levels-head p { font-size: 12px; }
 html.compact #back-title { top: max(6px, var(--safe-t)); left: max(6px, var(--safe-l)); min-height: 40px; }
@@ -928,7 +941,7 @@ html.compact #dialogue {
   min-height: 0;
   padding: 8px 12px 6px;
 }
-html.compact #line { font-size: clamp(14px, 4.2cqh, 18px); min-height: 1.3em; margin-top: 6px; }
+html.compact #line { font-size: 15px; min-height: 2.8em; max-height: 4.4em; overflow: auto; margin-top: 6px; line-height: 1.3; }
 html.compact #who { font-size: 12px; }
 html.compact .advance { font-size: 11px; }
 html.compact .skip {
@@ -989,3 +1002,21 @@ html.compact .sheet p, html.compact .sheet li { font-size: 13px; }
   font: inherit;
 }
 #skirmish.hidden { display: none !important; }
+html.touch .keys { display: none; }
+#modal .sheet {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100% - 12px);
+  overflow: hidden;
+}
+#modal-body { overflow: auto; min-height: 0; flex: 1 1 auto; }
+#modal-close { flex: none; margin-top: 8px; }
+#armory .levels-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: rgba(20, 14, 10, 0.94);
+  padding: 8px;
+}
+#drawer #cards { padding-top: 8px; }
+#skirmish { position: sticky; bottom: 0; z-index: 3; }

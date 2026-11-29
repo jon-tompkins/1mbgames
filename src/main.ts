@@ -308,6 +308,9 @@ function layout() {
   root.classList.toggle('portrait-phone', portrait)
   root.classList.toggle('compact', compact)
   root.classList.toggle('standalone', standalone)
+  root.classList.toggle('touch', coarse)
+  const advance = document.querySelector('.advance')
+  if (advance) advance.textContent = coarse ? 'Tap to continue' : 'Click or space'
 
   const safe = readSafe()
   if (!compact) {
@@ -357,12 +360,17 @@ function setScreen(next: Screen) {
     paused = false
     show('pause-layer', false)
   }
+  if (next !== 'title') show('fs-nudge', false)
+}
+
+function paintTitleStars() {
+  const stars = document.getElementById('title-stars')
+  if (stars) stars.textContent = `${save.bank} stars in the armory`
 }
 
 function showTitle() {
   closeModal()
-  const stars = document.getElementById('title-stars')
-  if (stars) stars.textContent = `${save.bank} stars in the armory`
+  paintTitleStars()
   setScreen('title')
 }
 
@@ -512,6 +520,10 @@ function advanceCue() {
 function setDrawer(open: boolean) {
   must('drawer').classList.toggle('open', open)
   must('build-tab').classList.toggle('hidden', open)
+  if (open) {
+    must('drawer').scrollTop = 0
+    must('cards').scrollTop = 0
+  }
 }
 
 function startLevel(id: string) {
@@ -550,18 +562,19 @@ function beginLevel(id: string) {
 interface UnlockNote {
   title: string
   text: string
+  kind: 'tower' | 'ability'
 }
 
 function unlocksBetween(before: number, after: number): UnlockNote[] {
   const notes: UnlockNote[] = []
   for (const item of LOADOUT) {
     if (item.need > before && item.need <= after) {
-      notes.push({ title: TOWERS[item.id].name, text: item.role })
+      notes.push({ title: TOWERS[item.id].name, text: item.role, kind: 'tower' })
     }
   }
   for (const id of ['glue', 'drum'] as const) {
     if (ABILITY_NEED[id] > before && ABILITY_NEED[id] <= after) {
-      notes.push({ title: ABILITIES[id].name, text: ABILITIES[id].blurb })
+      notes.push({ title: ABILITIES[id].name, text: ABILITIES[id].blurb, kind: 'ability' })
     }
   }
   return notes
@@ -601,6 +614,7 @@ function showUnlocks(notes: UnlockNote[], done: () => void) {
     return
   }
   const note = notes[0]!
+  must('unlock-kicker').textContent = note.kind === 'ability' ? 'New ability unlocked' : 'New tower unlocked'
   must('unlock-title').textContent = note.title
   must('unlock-text').textContent = note.text
   show('unlock', true)
@@ -711,7 +725,7 @@ function showBanner(text: string, boss = false) {
   bannerEl.style.animation = 'none'
   void bannerEl.offsetWidth
   bannerEl.style.animation = ''
-  window.setTimeout(() => bannerEl.classList.add('hidden'), 1500)
+  window.setTimeout(() => bannerEl.classList.add('hidden'), 900)
 }
 
 function onMap(p: Vec) {
@@ -727,21 +741,29 @@ function onMap(p: Vec) {
     return
   }
   const slot = slotAt(p)
-  if (placing && slot != null && !match.towers.some((t) => t.slot === slot)) {
-    const res = tryBuild(match, slot, placing)
-    if (!res.ok && res.reason) toast(res.reason)
-    else selected = match.towers[match.towers.length - 1]?.id ?? null
+  if (placing) {
+    if (slot != null && !match.towers.some((t) => t.slot === slot)) {
+      const res = tryBuild(match, slot, placing)
+      if (!res.ok && res.reason) toast(res.reason)
+      else selected = match.towers[match.towers.length - 1]?.id ?? null
+      return
+    }
+    const hit = towerAt(p)
+    if (hit != null) {
+      selected = hit
+      placing = null
+      return
+    }
+    toast('Still holding that tower. Tap a pad, or the tower again to cancel.')
     return
   }
   const tower = towerAt(p)
   if (tower != null) {
     selected = tower
-    placing = null
     return
   }
-  if (slot != null && !placing) toast('Pick a tower first.')
+  if (slot != null) toast('Pick a tower first.')
   selected = null
-  placing = null
 }
 
 function togglePause(force?: boolean) {
@@ -761,7 +783,7 @@ function toggleMute() {
   sfx.muted = !sfx.muted
   save.muted = sfx.muted
   writeSave()
-  mustButton('mute').textContent = sfx.muted ? '✕' : '♪'
+  mustButton('mute').textContent = sfx.muted ? '🔇' : '🔊'
   mustButton('mute').setAttribute('aria-pressed', sfx.muted ? 'true' : 'false')
 }
 
@@ -770,6 +792,7 @@ function openModal(title: string, body: string) {
   must('modal-title').textContent = title
   must('modal-body').innerHTML = body
   show('modal', true)
+  show('fs-nudge', false)
   if (screen === 'play') show('pause-layer', false)
 }
 function closeModal() {
@@ -805,8 +828,8 @@ function howHtml(): string {
         <p>A clear pays 1 star, 40% lives left pays 2, 75% pays 3. The first clear of a hold pays 2 extra, and the first perfect clear pays 1 more. Spend them in the Armory. They stay on this device.</p>
       </div>
     </div>
-    <h3>Keys</h3>
     <div class="keys">
+    <h3>Keys</h3>
       <span><kbd>1</kbd>–<kbd>7</kbd> towers</span>
       <span><kbd>U</kbd> upgrade</span>
       <span><kbd>Enter</kbd> call wave</span>
@@ -1126,9 +1149,10 @@ function placeInfo() {
   const crect = canvas.getBoundingClientRect()
   const frect = frame.getBoundingClientRect()
   infoPanel.style.width = 'max-content'
-  infoPanel.style.maxWidth = `${Math.min(crect.width - 12, 320)}px`
+  infoPanel.style.maxWidth = `${Math.min(crect.width - 160, 360)}px`
   infoPanel.style.left = `${crect.left - frect.left + crect.width / 2}px`
-  infoPanel.style.top = `${crect.top - frect.top + 46}px`
+  infoPanel.style.top = 'auto'
+  infoPanel.style.bottom = '8px'
   infoPanel.style.transform = 'translateX(-50%)'
 }
 
@@ -1418,7 +1442,11 @@ function syncFullscreen() {
 }
 
 function maybeNudge() {
-  if (aloneNow() || !isIPhoneSafari()) return
+  const blocked = screen !== 'title' || modalOpen || document.getElementById('cutscene')?.classList.contains('hidden') === false
+  if (blocked || aloneNow() || !isIPhoneSafari()) {
+    show('fs-nudge', false)
+    return
+  }
   if (localStorage.getItem(NUDGE_KEY) === '1') return
   show('fs-nudge', true)
 }
@@ -1474,7 +1502,8 @@ window.addEventListener('orientationchange', () => {
     fitCanvas()
   }, 60)
 })
-mustButton('mute').textContent = sfx.muted ? '✕' : '♪'
+mustButton('mute').textContent = sfx.muted ? '🔇' : '🔊'
+paintTitleStars()
 mustButton('mute').setAttribute('aria-pressed', sfx.muted ? 'true' : 'false')
 const jump = params.get('level')
 if (jump && getLevels().some((level) => level.id === jump)) beginLevel(jump)
