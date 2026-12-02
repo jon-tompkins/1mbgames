@@ -1,6 +1,3 @@
-import '@fontsource/fredoka/latin-400.css'
-import '@fontsource/fredoka/latin-600.css'
-import '@fontsource/fredoka/latin-700.css'
 import './style.css'
 import { Sfx } from './game/audio'
 import { botAct } from './game/bot'

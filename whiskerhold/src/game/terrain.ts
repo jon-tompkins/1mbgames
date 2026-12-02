@@ -347,55 +347,96 @@ function barrel(ctx: CanvasRenderingContext2D, x: number, y: number) {
   ctx.fill()
 }
 
-function tireTracks(ctx: CanvasRenderingContext2D, path: Path) {
-  ctx.lineCap = 'round'
-  ctx.lineJoin = 'round'
-  for (const side of [-1, 1] as const) {
-    ctx.beginPath()
-    let drawing = false
-    for (let d = 0; d <= path.total; d += 10) {
-      const p = pointAt(path, Math.min(path.total, d))
-      const nx = Math.cos(p.angle + Math.PI / 2)
-      const ny = Math.sin(p.angle + Math.PI / 2)
-      const x = p.x + nx * side * 14
-      const y = p.y + ny * side * 14
-      if (Math.sin(d * 0.08 + side) > 0.15) {
-        drawing = false
-        continue
-      }
-      if (!drawing) {
-        ctx.moveTo(x, y)
-        drawing = true
-      } else ctx.lineTo(x, y)
-    }
-    ctx.strokeStyle = 'rgba(70, 52, 32, 0.38)'
-    ctx.lineWidth = 2
-    ctx.stroke()
+function alongPath(path: Path, step: number, fn: (x: number, y: number, nx: number, ny: number, d: number, angle: number) => void) {
+  for (let d = 0; d <= path.total; d += step) {
+    const p = pointAt(path, Math.min(path.total, d))
+    fn(p.x, p.y, Math.cos(p.angle + Math.PI / 2), Math.sin(p.angle + Math.PI / 2), d, p.angle)
   }
 }
 
-function paintAirLane(ctx: CanvasRenderingContext2D, match: Match, dashes: boolean) {
-  const path = match.level.air
+function offsetStroke(ctx: CanvasRenderingContext2D, path: Path, off: (d: number) => number, width: number, color: string) {
   ctx.beginPath()
-  const start = pointAt(path, 0)
-  ctx.moveTo(start.x, start.y)
-  for (let d = 12; d <= path.total; d += 12) {
-    const p = pointAt(path, Math.min(path.total, d))
-    ctx.lineTo(p.x, p.y)
-  }
+  let first = true
+  alongPath(path, 8, (x, y, nx, ny, d) => {
+    const o = off(d)
+    if (first) ctx.moveTo(x + nx * o, y + ny * o)
+    else ctx.lineTo(x + nx * o, y + ny * o)
+    first = false
+  })
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
-  if (dashes) {
-    ctx.setLineDash([14, 22])
-    ctx.strokeStyle = 'rgba(236, 224, 196, 0.55)'
-    ctx.lineWidth = 2.5
+  ctx.lineWidth = width
+  ctx.strokeStyle = color
+  ctx.stroke()
+}
+
+function tireTracks(ctx: CanvasRenderingContext2D, path: Path, night: boolean) {
+  const dark = night ? 'rgba(10, 8, 6, 0.22)' : 'rgba(110, 82, 48, 0.16)'
+  const lite = night ? 'rgba(255, 255, 255, 0.03)' : 'rgba(255, 240, 210, 0.12)'
+  for (const base of [-12, 12]) {
+    const wob = (d: number) => base + Math.sin(d * 0.009 + base) * 3 + Math.sin(d * 0.037) * 1.2
+    offsetStroke(ctx, path, (d) => wob(d) + 2.5, 1.5, lite)
+    offsetStroke(ctx, path, wob, 5, dark)
+  }
+}
+
+function roadGrain(ctx: CanvasRenderingContext2D, path: Path, rand: () => number, night: boolean) {
+  alongPath(path, 3, (x, y, nx, ny) => {
+    for (let i = 0; i < 3; i++) {
+      const o = (rand() - 0.5) * 66
+      const along = (rand() - 0.5) * 3
+      const px = x + nx * o + ny * along
+      const py = y + ny * o - nx * along
+      const light = rand() > 0.5
+      ctx.fillStyle = night
+        ? light ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.12)'
+        : light ? 'rgba(250,236,200,0.3)' : 'rgba(110,84,50,0.22)'
+      ctx.fillRect(px, py, 1 + rand() * 1.4, 1 + rand())
+    }
+  })
+  for (let d = 30; d < path.total; d += 60 + rand() * 90) {
+    const p = pointAt(path, d)
+    const nx = Math.cos(p.angle + Math.PI / 2)
+    const ny = Math.sin(p.angle + Math.PI / 2)
+    const o = (rand() - 0.5) * 40
+    ctx.fillStyle = night ? 'rgba(0,0,0,0.12)' : 'rgba(140,108,66,0.14)'
+    ctx.beginPath()
+    ctx.ellipse(p.x + nx * o, p.y + ny * o, 10 + rand() * 14, 5 + rand() * 6, p.angle, 0, Math.PI * 2)
+    ctx.fill()
+  }
+}
+
+function paintAirLane(ctx: CanvasRenderingContext2D, match: Match, marks: boolean) {
+  const path = match.level.air
+  if (!marks) {
+    ctx.beginPath()
+    const start = pointAt(path, 0)
+    ctx.moveTo(start.x, start.y)
+    for (let d = 12; d <= path.total; d += 12) {
+      const p = pointAt(path, Math.min(path.total, d))
+      ctx.lineTo(p.x, p.y)
+    }
+    ctx.lineCap = 'round'
+    ctx.lineJoin = 'round'
+    ctx.strokeStyle = 'rgba(236, 226, 200, 0.09)'
+    ctx.lineWidth = 26
     ctx.stroke()
-    ctx.setLineDash([])
     return
   }
-  ctx.strokeStyle = 'rgba(220, 206, 170, 0.1)'
-  ctx.lineWidth = 18
-  ctx.stroke()
+  ctx.strokeStyle = 'rgba(244, 236, 214, 0.3)'
+  ctx.lineWidth = 1.6
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  for (let d = 50; d < path.total - 20; d += 120) {
+    const p = pointAt(path, d)
+    const c = Math.cos(p.angle)
+    const s = Math.sin(p.angle)
+    ctx.beginPath()
+    ctx.moveTo(p.x - c * 4 - s * 6, p.y - s * 4 + c * 6)
+    ctx.lineTo(p.x + c * 3, p.y + s * 3)
+    ctx.lineTo(p.x - c * 4 + s * 6, p.y - s * 4 - c * 6)
+    ctx.stroke()
+  }
 }
 
 export function paintField(ctx: CanvasRenderingContext2D, match: Match) {
@@ -437,10 +478,12 @@ export function paintField(ctx: CanvasRenderingContext2D, match: Match) {
 
   const road = match.level.path
   const night = biome === 'night'
-  strokeAlong(ctx, road, 96, night ? 'rgba(20, 18, 14, 0.28)' : 'rgba(120, 96, 62, 0.28)')
-  strokeAlong(ctx, road, 78, night ? '#3a342c' : '#c4a36e')
-  strokeAlong(ctx, road, 52, night ? '#4a4438' : '#d4b888')
-  tireTracks(ctx, road)
+  strokeAlong(ctx, road, 104, night ? 'rgba(20, 18, 14, 0.22)' : 'rgba(110, 86, 52, 0.16)')
+  strokeAlong(ctx, road, 92, night ? 'rgba(20, 18, 14, 0.25)' : 'rgba(120, 94, 58, 0.24)')
+  strokeAlong(ctx, road, 80, night ? '#352f27' : '#b99a6b')
+  strokeAlong(ctx, road, 75, night ? '#3e382f' : '#caad7e')
+  roadGrain(ctx, road, rand, night)
+  tireTracks(ctx, road, night)
   gravel(ctx, road, rand)
   paintAirLane(ctx, match, false)
 

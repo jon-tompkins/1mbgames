@@ -42,10 +42,10 @@ function streak(ctx: Ctx, x: number, y: number, cx: number, cy: number, len: num
 const scorches: { x: number; y: number; r: number; life: number; max: number; frost: boolean }[] = []
 let shake = 0
 /** Phone layouts draw units 1.5x; updated each frame. */
-let unitScale = 1
-const TOWER_SCALE = 1.22
-const ENEMY_SCALE = 1.12
-const BOSS_SCALE = 1.02
+let towerScaleNow = 1.3
+const TOWER_SCALE = 1.3
+const ENEMY_SCALE = 1.25
+const BOSS_SCALE = 1.15
 
 const baked = new Map<string, HTMLCanvasElement>()
 
@@ -127,7 +127,7 @@ function spawnBits(match: Match) {
       const ox = Math.cos(event.angle)
       const oy = Math.sin(event.angle)
       const tower = match.towers.find((t) => Math.abs(t.x - event.x) < 1 && Math.abs(t.y - event.y) < 1)
-      const reach = muzzleReach(event.kind, tower?.tier ?? 0) * TOWER_SCALE * unitScale
+      const reach = muzzleReach(event.kind, tower?.tier ?? 0) * towerScaleNow
       const tipX = event.x + ox * reach
       const tipY = event.y + oy * reach
       if (event.kind === 'frost') {
@@ -493,10 +493,9 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
   type Stamp = { y: number; draw: () => void }
   const stamps: Stamp[] = []
   const phone = frame.viewH <= 560 ? 1.5 : 1
-  unitScale = phone
   for (const enemy of match.enemies) {
     const boss = enemy.kind.startsWith('boss')
-    const scale = (boss ? BOSS_SCALE : ENEMY_SCALE) * phone
+    const scale = (boss ? BOSS_SCALE : ENEMY_SCALE) * (phone > 1 ? 1.2 : 1)
     const half = enemySize(enemy.kind) * scale
     const heavy = enemy.kind === 'walker' || enemy.kind === 'heavy' || boss
     const wobble = Math.sin(view.time * (heavy ? 7 : 12) + enemy.id)
@@ -584,7 +583,8 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
     if (best) best.kick = 0.12
   }
   pendingKicks.length = 0
-  const tScale = TOWER_SCALE * phone
+  const tScale = TOWER_SCALE * (phone > 1 ? 1.25 : 1)
+  towerScaleNow = tScale
   for (const tower of match.towers) {
     const aim = stepAim(tower.id, tower.angle, view.simDt || 0, view.time)
     stamps.push({
