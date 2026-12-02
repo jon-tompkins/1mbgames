@@ -1,0 +1,16 @@
+{
+  "name": "pocket-mate",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 8734",
+    "gen": "node scripts/gen-puzzles.mjs",
+    "test": "node scripts/engine-test.mjs && node scripts/verify-puzzles.mjs",
+    "build": "vite build && node scripts/inline.mjs && node scripts/verify-puzzles.mjs && node scripts/check-size.mjs && node scripts/make-zip.mjs",
+    "preview": "vite preview --host 127.0.0.1 --port 8734 --strictPort"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.1",
+    "vite": "^6.3.5"
+  }
+}
