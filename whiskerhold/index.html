@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Whiskerhold</title>
+    <meta
+      name="description"
+      content="Whiskerhold is a tower defense game. Hold the road."
+    />
+    <meta name="theme-color" content="#74b84a" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Whiskerhold" />
+    <link rel="manifest" href="./manifest.json" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='8' y='40' width='48' height='12' rx='3' fill='%234a4038'/%3E%3Crect x='26' y='18' width='12' height='24' fill='%232a241c'/%3E%3Crect x='36' y='22' width='18' height='6' fill='%236b5344'/%3E%3C/svg%3E"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <div id="frame">
+        <canvas id="view" width="1280" height="720"></canvas>
+
+        <div id="hud" class="hidden">
+          <header class="topbar">
+            <div class="stats">
+              <div class="stat gold" title="Gold">
+                <span class="coin" aria-hidden="true" title="Gold"></span>
+                <span id="gold">0</span>
+              </div>
+              <div class="stat lives" title="Lives">
+                <span class="heart" aria-hidden="true"></span>
+                <span id="lives">0</span>
+              </div>
+            </div>
+            <div class="waveblock">
+              <div id="level-name">Meadow Gate</div>
+              <div id="wave-label">1/8</div>
+              <div id="preview"></div>
+              <button id="call-wave" type="button">Start wave</button>
+            </div>
+            <div class="controls">
+              <button id="speed" type="button" title="Speed (F)">1×</button>
+              <button id="pause" type="button" title="Pause (Space)">❚❚</button>
+              <button id="mute" type="button" title="Mute (M)">♪</button>
+              <button id="full" type="button" class="hidden" title="Fullscreen">⛶</button>
+              <button id="gear" type="button" title="Settings">⚙</button>
+            </div>
+          </header>
+
+          <div id="bossbar" class="hidden">
+            <div id="boss-name">Boss</div>
+            <div class="track"><div id="boss-fill"></div></div>
+          </div>
+
+          <div id="toast" class="hidden"></div>
+          <div id="banner" class="hidden"></div>
+
+          <div id="aircard" class="hidden">
+            <div class="sheet">
+              <p class="eyebrow">Aircraft</p>
+              <h2>They left the road</h2>
+              <p>They follow the pale lane, not the road. Cannon, mortar, and cryo cannot touch them. Flak and missiles can. Gatling and the rifle can too, but they hit softer.</p>
+              <button id="air-close" type="button" class="btn">Got it</button>
+            </div>
+          </div>
+
+          <div id="dock" class="hidden">
+            <div id="dock-info">
+              <div>
+                <strong id="info-title">Tower</strong>
+                <span id="info-stats"></span>
+              </div>
+              <div id="info-actions" class="hidden">
+                <button id="btn-up" type="button">Upgrade</button>
+                <button id="btn-sell" type="button">Sell</button>
+              </div>
+            </div>
+          </div>
+          <div id="play-bar">
+            <div id="tray">
+              <div id="cards"></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="pause-layer" class="hidden">
+          <div class="pause-card">
+            <h2>Paused</h2>
+            <p>The column is waiting.</p>
+            <button id="resume" type="button" class="btn">Resume</button>
+          </div>
+        </div>
+
+        <section id="title" class="overlay">
+          <div class="title-card">
+            <p class="eyebrow">Tower defense</p>
+            <h1>Whiskerhold</h1>
+            <p class="tag">Hold the road.</p>
+            <div class="title-actions">
+              <button id="play" type="button" class="btn">Hold the road</button>
+              <button id="title-armory" type="button" class="btn ghost">Armory</button>
+              <button id="title-full" type="button" class="btn ghost">Full screen</button>
+              <p id="title-stars" class="tag"></p>
+              <button id="story" type="button" class="btn ghost">Story</button>
+              <button id="how" type="button" class="btn ghost">How to play</button>
+            </div>
+          </div>
+        </section>
+
+        <section id="armory" class="overlay hidden">
+          <div class="levels-head">
+            <button id="armory-back" type="button" class="btn ghost">Back</button>
+            <h2>Armory</h2>
+            <p id="armory-bank">0 stars</p>
+          </div>
+          <div id="armory-body"></div>
+        </section>
+
+        <section id="levels" class="overlay hidden">
+          <div class="levels-head">
+            <button id="back-title" type="button" class="btn ghost">Back</button>
+            <h2>Choose a hold</h2>
+            <button id="map-armory" type="button" class="btn ghost">Armory</button>
+            <p>Win a road to open the next. Stars remember your best stand.</p>
+          </div>
+          <div id="level-grid" class="level-grid"></div>
+          <div id="skirmish" class="hidden">
+            <h3>Skirmish</h3>
+            <p>A seeded road. Share the seed and you share the map.</p>
+            <div class="skirmish-controls">
+              <label>Seed <input id="seed" type="text" value="line" maxlength="24" autocomplete="off" /></label>
+              <button id="seed-random" type="button" class="btn ghost">Random seed</button>
+              <button id="seed-play" type="button" class="btn">March</button>
+            </div>
+          </div>
+        </section>
+
+        <section id="cutscene" class="overlay hidden">
+          <button id="skip" type="button" class="btn ghost skip">Skip</button>
+          <div id="dialogue">
+            <div id="who">Whiskerhold</div>
+            <p id="line"></p>
+            <span class="advance">Click or space</span>
+          </div>
+        </section>
+
+        <section id="result" class="overlay hidden">
+          <div class="result-card">
+            <p id="result-kicker" class="eyebrow">Hold</p>
+            <h2 id="result-title">Road held</h2>
+            <div id="result-stars" class="stars"></div>
+            <p id="result-quip"></p>
+            <ul id="result-stats"></ul>
+            <div class="result-actions">
+              <button id="result-next" type="button" class="btn">Next hold</button>
+              <button id="result-retry" type="button" class="btn ghost">Defend again</button>
+              <button id="result-map" type="button" class="btn ghost">All holds</button>
+            </div>
+          </div>
+        </section>
+
+        <div id="fs-nudge" class="hidden">
+          <span>Safari is using part of the screen.</span>
+          <button id="fs-nudge-open" type="button">Full screen</button>
+          <button id="fs-nudge-x" type="button" aria-label="Dismiss">✕</button>
+        </div>
+
+        <div id="install" class="hidden">
+          <div class="sheet install-sheet">
+            <h2>Play full screen</h2>
+            <p>iPhone Safari keeps its address bar on websites. Add this to your Home Screen, then open it from the icon.</p>
+            <ol class="steps">
+              <li>
+                <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">
+                  <path d="M12 15V4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                  <path d="M8 8l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                  <path d="M6 10H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                </svg>
+                <span>Tap the Share button</span>
+              </li>
+              <li><span class="step-mark">＋</span><span>Tap Add to Home Screen</span></li>
+              <li><span class="step-mark">⌂</span><span>Open Whiskerhold from the icon</span></li>
+            </ol>
+            <button id="install-close" type="button" class="btn">Got it</button>
+          </div>
+        </div>
+
+        <div id="unlock" class="hidden">
+          <div class="sheet unlock-sheet">
+            <p id="unlock-kicker" class="eyebrow">New tower unlocked</p>
+            <h2 id="unlock-title">Mortar</h2>
+            <p id="unlock-text">Splash. Misses aircraft.</p>
+            <button id="unlock-next" type="button" class="btn">Onward</button>
+          </div>
+        </div>
+
+        <div id="modal" class="hidden">
+          <div class="sheet">
+            <h2 id="modal-title">How to play</h2>
+            <div id="modal-body"></div>
+            <button id="modal-close" type="button" class="btn">Close</button>
+          </div>
+        </div>
+      </div>
+      <div id="rotate">
+        <div>
+          <p class="eyebrow">Whiskerhold</p>
+          <h2>Turn sideways</h2>
+          <p>Play in landscape.</p>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
