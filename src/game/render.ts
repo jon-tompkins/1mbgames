@@ -300,6 +300,15 @@ export function screenToWorld(canvas: HTMLCanvasElement, clientX: number, client
   }
 }
 
+export function worldToScreen(canvas: HTMLCanvasElement, x: number, y: number): Vec {
+  const rect = canvas.getBoundingClientRect()
+  const cam = playCam
+  return {
+    x: rect.left + cam.ox + x * cam.scale,
+    y: rect.top + cam.oy + y * cam.scale,
+  }
+}
+
 function bleed(ctx: Ctx, source: CanvasImageSource, frame: Frame, sw: number, sh: number) {
   const destX = frame.ox
   const destY = frame.oy

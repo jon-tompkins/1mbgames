@@ -39,7 +39,7 @@ import {
   useAbility,
 } from './game/engine'
 import { dist2, WORLD, type Vec } from './game/geom'
-import { enemyLabel, mapCanvas, renderBackdrop, renderPlay, renderScene, renderTitle, screenToWorld } from './game/render'
+import { enemyLabel, mapCanvas, renderBackdrop, renderPlay, renderScene, renderTitle, screenToWorld, worldToScreen } from './game/render'
 import { bindArmory, GLOBAL_COPY, nextCost, PERK_MAX, specialBlurb, STAT_COPY, type ArmoryState, type StatKey, type TowerPerks } from './game/armory'
 import type { AbilityId, Cue, Match, TowerId } from './game/types'
 
@@ -103,7 +103,6 @@ const levelNameEl = must('level-name')
 const waveLabelEl = must('wave-label')
 const previewEl = must('preview')
 const callBtn = mustButton('call-wave')
-const infoPanel = must('dock-info')
 const infoTitle = must('info-title')
 const infoStats = must('info-stats')
 const infoActions = must('info-actions')
@@ -1141,16 +1140,7 @@ function updateHud() {
     infoTitle.textContent = `${def.name}  ·  ${['I', 'II', 'III'][tower.tier]}`
     if (tower.kind === 'press') infoStats.textContent = `${stats.gold} gold every ${stats.goldEvery}s`
     else if (tower.kind === 'banner') infoStats.textContent = `+${Math.round(stats.buffDmg * 100)}% damage in the ring`
-    else {
-      const notes = compact
-        ? [`${Math.round(stats.damage)} dmg`, `${stats.rate.toFixed(1)}/s`]
-        : [`${Math.round(stats.damage)} dmg`, `${stats.rate.toFixed(1)}/s`, `range ${Math.round(stats.range)}`]
-      if (!compact && !def.air) notes.push('ground only')
-      if (!compact && stats.splash > 0) notes.push('splash')
-      if (!compact && stats.slow > 0) notes.push('slows')
-      if (!compact && stats.pierce > 0) notes.push('punches armor')
-      infoStats.textContent = notes.join(' · ')
-    }
+    else infoStats.textContent = `${Math.round(stats.damage)} dmg · ${stats.rate.toFixed(1)}/s`
     infoActions.classList.remove('hidden')
     btnUp.textContent = cost == null ? 'Maxed' : `Upgrade ${cost}`
     btnUp.disabled = cost == null || match.gold < cost
@@ -1213,9 +1203,29 @@ function updateHud() {
     toastEl.classList.add('hidden')
   }
 
-  const showInfo = Boolean(tower) || Boolean(placing)
-  infoPanel.classList.toggle('hidden', !showInfo)
-  must('dock').classList.toggle('hidden', !showInfo)
+  must('dock').classList.toggle('hidden', !tower)
+  if (tower) placeUpgrade()
+}
+
+function placeUpgrade() {
+  const dock = must('dock')
+  const tower = selectedTower()
+  if (!tower) return
+  const at = worldToScreen(canvas, tower.x, tower.y)
+  const host = frame.getBoundingClientRect()
+  const bar = must('play-bar').getBoundingClientRect()
+  const w = dock.offsetWidth
+  const h = dock.offsetHeight
+  const gap = 16
+  let left = at.x - host.left + gap
+  if (left + w > host.width - 8) left = at.x - host.left - w - gap
+  if (left < 8) left = 8
+  let top = at.y - host.top - h / 2
+  const limit = bar.top - host.top - 6
+  if (top + h > limit) top = limit - h
+  if (top < 6) top = 6
+  dock.style.left = `${Math.round(left)}px`
+  dock.style.top = `${Math.round(top)}px`
 }
 
 function watchOutcome() {
@@ -1372,9 +1382,10 @@ window.addEventListener('keydown', (event) => {
       afterCue()
       return
     }
-    if (arming || placing) {
+    if (arming || placing || selected != null) {
       arming = null
       placing = null
+      selected = null
       frame.classList.remove('cross')
       return
     }

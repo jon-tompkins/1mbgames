@@ -293,40 +293,41 @@ button:focus-visible { outline: 3px solid #fff1c2; outline-offset: 2px; }
   right: 0;
   bottom: 0;
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 0 max(8px, var(--safe-r)) calc(6px + var(--safe-b)) max(8px, var(--safe-l));
+  justify-content: center;
+  align-items: flex-end;
+  padding: 0 max(6px, var(--safe-r)) calc(4px + var(--safe-b)) max(6px, var(--safe-l));
   pointer-events: none;
+  background: none;
 }
 #dock {
-  position: relative;
-  left: auto;
-  bottom: auto;
-  transform: none;
+  position: absolute;
+  z-index: 6;
+  left: 8px;
+  top: 8px;
   width: max-content;
-  max-width: min(520px, 100%);
-  background: linear-gradient(180deg, rgba(62, 40, 24, 0.94), rgba(36, 24, 16, 0.96));
-  border: 2px solid rgba(230, 190, 120, 0.4);
-  border-radius: 12px;
-  padding: 6px 10px;
-  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.35);
+  max-width: min(280px, calc(100% - 16px));
+  background: rgba(36, 24, 16, 0.92);
+  border: 1px solid rgba(230, 190, 120, 0.45);
+  border-radius: 10px;
+  padding: 4px 6px;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.35);
   pointer-events: auto;
 }
 #dock.hidden { display: none !important; }
 
 #dock-info {
   display: flex;
-  justify-content: space-between;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 1cqw;
-  min-height: 2.6cqw;
+  gap: 6px;
+  min-height: 0;
   color: #fff4d8;
-  padding: 0 0.4cqw 0.35cqw;
+  padding: 0;
 }
-#info-title { font-size: 1.25cqw; }
-#info-stats { display: block; font-size: 1.05cqw; color: #f0ddb8; font-weight: 500; }
-#info-actions { display: flex; gap: 0.4cqw; }
+#info-title { font-size: 12px; white-space: nowrap; }
+#info-stats { display: block; font-size: 11px; color: #f0ddb8; font-weight: 500; white-space: nowrap; }
+#info-actions { display: flex; gap: 4px; }
+#btn-up, #btn-sell { min-height: 28px; font-size: 12px; padding: 2px 8px; }
 #btn-sell {
   background: rgba(255, 244, 216, 0.08);
   color: #fff4d8;
@@ -335,50 +336,49 @@ button:focus-visible { outline: 3px solid #fff1c2; outline-offset: 2px; }
 }
 
 #tray {
-  width: 100%;
-  min-width: 0;
-  border-radius: 14px;
-  border: 2px solid rgba(214, 176, 110, 0.55);
-  background: linear-gradient(180deg, rgba(58, 38, 22, 0.96), rgba(28, 18, 12, 0.97));
-  box-shadow: 0 -6px 16px rgba(0, 0, 0, 0.28);
-  padding: 6px 6px 4px;
+  width: max-content;
+  max-width: 100%;
+  max-height: 64px;
+  border-radius: 12px;
+  border: 1px solid rgba(214, 176, 110, 0.4);
+  background: rgba(28, 18, 12, 0.72);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
+  padding: 3px 5px 2px;
   pointer-events: auto;
 }
 #cards {
   display: flex;
   flex-direction: row;
   align-items: stretch;
-  justify-content: safe center;
-  gap: 6px;
-  width: 100%;
+  justify-content: flex-start;
+  gap: 4px;
+  width: auto;
+  max-width: 100%;
   min-width: 0;
   overflow-x: auto;
   overflow-y: hidden;
   overscroll-behavior-x: contain;
-  scrollbar-width: thin;
-  scrollbar-color: #c4a574 transparent;
-  padding-bottom: 2px;
+  scrollbar-width: none;
 }
-#cards::-webkit-scrollbar { height: 6px; }
-#cards::-webkit-scrollbar-thumb { background: #c4a574; border-radius: 99px; }
+#cards::-webkit-scrollbar { display: none; }
 
 .card {
-  flex: 0 0 74px;
-  width: 74px;
-  border-radius: 10px;
-  border: 2px solid #a57a48;
+  flex: 0 0 54px;
+  width: 54px;
+  border-radius: 8px;
+  border: 1px solid #a57a48;
   background: linear-gradient(#fff8ea, #f0d7a8);
   color: #3a2616;
-  padding: 3px 4px 4px;
-  box-shadow: 0 2px 0 #6b4524;
+  padding: 2px 2px 2px;
+  box-shadow: none;
   text-align: center;
   touch-action: none;
 }
-.card canvas { width: 66px; height: 36px; display: block; margin: 0 auto; object-fit: contain; }
+.card canvas { width: 44px; height: 28px; display: block; margin: 0 auto; object-fit: contain; }
 .card .nm {
-  font-size: 11px;
+  font-size: 9px;
   font-weight: 700;
-  line-height: 1.05;
+  line-height: 1;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -387,11 +387,19 @@ button:focus-visible { outline: 3px solid #fff1c2; outline-offset: 2px; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  margin-top: 1px;
-  font-size: 13px;
+  gap: 2px;
+  margin-top: 0;
+  font-size: 11px;
   font-weight: 700;
   color: #6b4a12;
+}
+@media (max-height: 430px) {
+  #play-bar { padding-bottom: calc(2px + var(--safe-b)); }
+  #tray { max-height: 52px; padding: 2px 4px; }
+  .card { flex-basis: 46px; width: 46px; }
+  .card canvas { width: 36px; height: 26px; }
+  .card .nm { display: none; }
+  .card .pr { font-size: 10px; }
 }
 .card .pr i {
   width: 8px;
@@ -771,45 +779,10 @@ html.compact .btn {
 html.compact .controls button { width: 40px; height: 40px; border-radius: 10px; }
 html.compact #call-wave { width: auto; height: 40px; padding: 0 12px; }
 
-html.compact #play-bar {
-  gap: 4px;
-}
-html.compact #dock {
-  max-width: 100%;
-  padding: 4px 8px;
-}
-html.compact #cards { scrollbar-width: none; gap: 4px; }
-html.compact #cards::-webkit-scrollbar { display: none; }
-html.compact .card {
-  flex-basis: 68px;
-  width: 68px;
-  min-height: 44px;
-  padding: 2px 3px 3px;
-  border-radius: 8px;
-  box-shadow: none;
-}
-html.compact .card canvas { height: 32px; width: 60px; }
-html.compact .card .nm { font-size: 11px; }
-html.compact .card .pr { font-size: 11px; margin-top: 0; }
-
-html.compact #dock-info {
-  display: flex;
-  flex-flow: row nowrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 40px;
-  padding: 0;
-  pointer-events: auto;
-}
 html.compact #dock-info > div:first-child { min-width: 0; }
-html.compact #info-title, html.compact #info-stats { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-html.compact #dock-info.hidden { display: none !important; }
-html.compact #info-title { font-size: 13px; }
-html.compact #info-stats { display: inline; font-size: 12px; }
-html.compact #info-actions { gap: 6px; }
+html.compact #info-stats { display: inline; }
 html.compact #btn-up,
-html.compact #btn-sell { min-height: 40px; font-size: 13px; padding: 6px 10px; }
+html.compact #btn-sell { min-height: 28px; min-width: 0; font-size: 12px; padding: 2px 8px; }
 
 html.compact #bossbar { top: calc(var(--hud-top) + 4px); width: min(240px, 46vw); }
 html.compact #toast {
