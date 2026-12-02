@@ -17,7 +17,7 @@ import {
   waveGroups,
 } from './game/content'
 import { makeSkirmish } from './game/skirmish'
-import { drawShadow, drawUnit } from './game/vehicles'
+import { drawUnit } from './game/vehicles'
 import {
   STEP,
   bossAlive,
@@ -299,9 +299,7 @@ function paintIcon(canvas: HTMLCanvasElement, id: string) {
   ctx.clearRect(0, 0, canvas.width, canvas.height)
   ctx.save()
   ctx.translate(canvas.width / 2, canvas.height / 2 + 2)
-  drawShadow(ctx, canvas.width * 0.22, canvas.height * 0.08)
-  ctx.rotate(-0.5)
-  drawUnit(ctx, id, 0, canvas.width / 78)
+  drawUnit(ctx, id, 0, canvas.width / 52, -0.6)
   ctx.restore()
 }
 

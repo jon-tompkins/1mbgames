@@ -592,8 +592,14 @@ function tickTowers(match: Match, dt: number) {
     if (target) tower.angle = Math.atan2(target.y - tower.y, target.x - tower.x)
     if (stats.rate <= 0) continue
     tower.cooldown -= dt
-    if (tower.cooldown <= 0 && target) {
-      tower.cooldown += 1 / stats.rate
+    if (!target) {
+      // Idle towers stay loaded but never bank extra shots for later.
+      if (tower.cooldown < 0) tower.cooldown = 0
+      continue
+    }
+    if (tower.cooldown <= 0) {
+      // Carry the sub-frame remainder, but never more than one shot's worth.
+      tower.cooldown = Math.max(tower.cooldown, -1 / stats.rate) + 1 / stats.rate
       fire(match, tower, stats, target)
     }
   }

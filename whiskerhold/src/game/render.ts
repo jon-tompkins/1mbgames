@@ -2,14 +2,14 @@ import { ENEMIES, TOWERS } from './content'
 import { drawCheeseDoor, drawWarFlag } from './draw'
 import { bossAlive, createMatch, placeBlock, towerStats } from './engine'
 import { pointAt, WORLD, type Vec } from './geom'
-import { drawShadow, drawUnit } from './vehicles'
+import { drawEnemy, drawTowerBase, drawTurret, drawUnit, enemySize, muzzleReach, turretSpins } from './vehicles'
 import { fieldBase, paintField } from './terrain'
 import type { AbilityId, Cue, EnemyId, Match, SceneId, TowerId } from './types'
 
 type Ctx = CanvasRenderingContext2D
 
 interface Bit {
-  kind: 'text' | 'spark' | 'ring' | 'line' | 'puff'
+  kind: 'text' | 'spark' | 'ring' | 'line' | 'puff' | 'flash' | 'smoke'
   x: number
   y: number
   vx: number
@@ -24,8 +24,28 @@ interface Bit {
 }
 
 const bits: Bit[] = []
+const shotPrev = new Map<number, { x: number; y: number }>()
+
+function streak(ctx: Ctx, x: number, y: number, cx: number, cy: number, len: number, width: number, color: string) {
+  const g = ctx.createLinearGradient(x, y, x - cx * len, y - cy * len)
+  g.addColorStop(0, color)
+  g.addColorStop(1, 'rgba(255,220,150,0)')
+  ctx.strokeStyle = g
+  ctx.lineWidth = width
+  ctx.lineCap = 'round'
+  ctx.beginPath()
+  ctx.moveTo(x, y)
+  ctx.lineTo(x - cx * len, y - cy * len)
+  ctx.stroke()
+  ctx.lineCap = 'butt'
+}
 const scorches: { x: number; y: number; r: number; life: number; max: number; frost: boolean }[] = []
 let shake = 0
+/** Phone layouts draw units 1.5x; updated each frame. */
+let unitScale = 1
+const TOWER_SCALE = 1.22
+const ENEMY_SCALE = 1.12
+const BOSS_SCALE = 1.02
 
 const baked = new Map<string, HTMLCanvasElement>()
 
@@ -106,46 +126,61 @@ function spawnBits(match: Match) {
       pendingKicks.push({ x: event.x, y: event.y })
       const ox = Math.cos(event.angle)
       const oy = Math.sin(event.angle)
-      const tipX = event.x + ox * 34
-      const tipY = event.y - 28 + oy * 12
-      if (event.kind === 'gatling') {
-        bits.push({ kind: 'line', x: tipX, y: tipY, x2: tipX + ox * 16, y2: tipY + oy * 8, vx: 0, vy: 0, life: 0.05, max: 0.05, color: '#ffe080' })
-      } else if (event.kind === 'frost') {
-        bits.push({ kind: 'ring', x: tipX, y: tipY, vx: 0, vy: 0, life: 0.12, max: 0.12, color: '#d8f6ff', r: 10 })
-      } else if (event.kind === 'sniper') {
-        bits.push({ kind: 'line', x: tipX, y: tipY, x2: tipX + ox * 40, y2: tipY + oy * 16, vx: 0, vy: 0, life: 0.06, max: 0.06, color: '#fffaf0' })
-      } else if (event.kind === 'flak') {
-        for (let i = 0; i < 3; i++) {
-          bits.push({ kind: 'spark', x: tipX, y: tipY, vx: ox * 40 + (i - 1) * 20, vy: oy * 20 - 10, life: 0.1, max: 0.1, color: '#ffe7a0' })
-        }
+      const tower = match.towers.find((t) => Math.abs(t.x - event.x) < 1 && Math.abs(t.y - event.y) < 1)
+      const reach = muzzleReach(event.kind, tower?.tier ?? 0) * TOWER_SCALE * unitScale
+      const tipX = event.x + ox * reach
+      const tipY = event.y + oy * reach
+      if (event.kind === 'frost') {
+        bits.push({ kind: 'flash', x: tipX, y: tipY, vx: 0, vy: 0, life: 0.14, max: 0.14, color: '200,240,255', r: 9 })
       } else if (event.kind === 'sam' || event.kind === 'mortar') {
-        bits.push({ kind: 'spark', x: tipX, y: tipY, vx: -ox * 12, vy: -18, life: 0.28, max: 0.28, color: 'rgba(90,90,90,0.7)' })
-        bits.push({ kind: 'spark', x: tipX, y: tipY, vx: ox * 20, vy: oy * 10, life: 0.1, max: 0.1, color: '#ffb15a' })
+        bits.push({ kind: 'flash', x: tipX, y: tipY, vx: 0, vy: 0, life: 0.1, max: 0.1, color: '255,200,120', r: 10 })
+        for (let i = 0; i < 2; i++) {
+          bits.push({ kind: 'smoke', x: tipX - ox * 6, y: tipY - oy * 6, vx: -ox * 10 + (Math.random() - 0.5) * 10, vy: -oy * 10 - 6, life: 0.9, max: 0.9, color: '190,182,165', r: 6 })
+        }
       } else if (event.kind !== 'press' && event.kind !== 'banner') {
-        bits.push({ kind: 'spark', x: tipX, y: tipY, vx: ox * 20, vy: oy * 8, life: 0.08, max: 0.08, color: '#fff6d0' })
+        const big = event.kind === 'crumb' || event.kind === 'sniper'
+        bits.push({ kind: 'flash', x: tipX, y: tipY, vx: ox, vy: oy, life: big ? 0.08 : 0.05, max: big ? 0.08 : 0.05, color: '255,226,150', r: big ? 11 : 6 })
+        if (big) bits.push({ kind: 'smoke', x: tipX, y: tipY, vx: ox * 14, vy: oy * 14 - 4, life: 0.6, max: 0.6, color: '200,190,170', r: 4 })
       }
     } else if (event.t === 'hit') {
-      const n = event.splash > 20 ? 8 : 3
-      for (let i = 0; i < n; i++) {
-        const a = (i / n) * Math.PI * 2
-        bits.push({ kind: 'spark', x: event.x, y: event.y, vx: Math.cos(a) * 50, vy: Math.sin(a) * 50, life: 0.28, max: 0.28, color: event.kind === 'frost' ? '#d7f4ff' : '#ffd27a' })
-      }
+      const frost = event.kind === 'frost'
       if (event.splash > 0) {
-        bits.push({ kind: 'ring', x: event.x, y: event.y, vx: 0, vy: 0, life: 0.28, max: 0.28, color: event.kind === 'frost' ? '#bfefff' : '#ffb15a', r: event.splash })
-        scorches.push({ x: event.x, y: event.y, r: Math.max(10, event.splash * 0.42), life: 7, max: 7, frost: event.kind === 'frost' })
+        bits.push({ kind: 'flash', x: event.x, y: event.y, vx: 0, vy: 0, life: 0.18, max: 0.18, color: frost ? '210,245,255' : '255,190,100', r: event.splash * 0.9 })
+        bits.push({ kind: 'ring', x: event.x, y: event.y, vx: 0, vy: 0, life: 0.3, max: 0.3, color: frost ? 'rgba(200,240,255,0.8)' : 'rgba(255,230,190,0.55)', r: event.splash })
+        if (!frost) {
+          for (let i = 0; i < 3; i++) {
+            const a = Math.random() * Math.PI * 2
+            bits.push({ kind: 'smoke', x: event.x + Math.cos(a) * 6, y: event.y + Math.sin(a) * 6, vx: Math.cos(a) * 12, vy: Math.sin(a) * 12 - 10, life: 1.1, max: 1.1, color: '92,84,72', r: 8 })
+          }
+        }
+        scorches.push({ x: event.x, y: event.y, r: Math.max(10, event.splash * 0.42), life: 7, max: 7, frost })
         if (scorches.length > 24) scorches.shift()
+      } else {
+        bits.push({ kind: 'flash', x: event.x, y: event.y, vx: 0, vy: 0, life: 0.07, max: 0.07, color: frost ? '210,245,255' : '255,235,180', r: 5 })
+      }
+      const n = event.splash > 20 ? 6 : 2
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * Math.PI * 2
+        const v = 40 + Math.random() * 50
+        bits.push({ kind: 'spark', x: event.x, y: event.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.22, max: 0.22, color: frost ? '#e4f8ff' : '#ffd890' })
       }
     } else if (event.t === 'tracer') {
-      bits.push({ kind: 'line', x: event.x1, y: event.y1, x2: event.x2, y2: event.y2, vx: 0, vy: 0, life: 0.12, max: 0.12, color: '#fff6d8' })
+      bits.push({ kind: 'line', x: event.x1, y: event.y1, x2: event.x2, y2: event.y2, vx: 0, vy: 0, life: 0.1, max: 0.1, color: '#fff3d0' })
     } else if (event.t === 'kill') {
-      bits.push({ kind: 'ring', x: event.x, y: event.y, vx: 0, vy: 0, life: 0.32, max: 0.32, color: '#ffb15a', r: 26 })
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2
-        bits.push({ kind: 'spark', x: event.x, y: event.y, vx: Math.cos(a) * 70, vy: Math.sin(a) * 70 - 20, life: 0.35, max: 0.35, color: i % 2 ? '#fff1c4' : '#e07030' })
+      bits.push({ kind: 'flash', x: event.x, y: event.y, vx: 0, vy: 0, life: 0.26, max: 0.26, color: '255,170,80', r: 30 })
+      bits.push({ kind: 'ring', x: event.x, y: event.y, vx: 0, vy: 0, life: 0.32, max: 0.32, color: 'rgba(255,225,180,0.5)', r: 30 })
+      for (let i = 0; i < 4; i++) {
+        const a = Math.random() * Math.PI * 2
+        bits.push({ kind: 'smoke', x: event.x + Math.cos(a) * 5, y: event.y + Math.sin(a) * 5, vx: Math.cos(a) * 14, vy: Math.sin(a) * 8 - 16, life: 1.4, max: 1.4, color: i % 2 ? '70,64,56' : '104,96,84', r: 9 })
       }
-      scorches.push({ x: event.x, y: event.y, r: 18, life: 4.5, max: 4.5, frost: false })
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * Math.PI * 2 + Math.random() * 0.4
+        const v = 60 + Math.random() * 60
+        bits.push({ kind: 'spark', x: event.x, y: event.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 20, life: 0.4, max: 0.4, color: i % 2 ? '#fff1c4' : '#ff9a40' })
+      }
+      scorches.push({ x: event.x, y: event.y, r: 18, life: 6, max: 6, frost: false })
       if (scorches.length > 24) scorches.shift()
-      if (event.gold >= 8) bits.push({ kind: 'text', x: event.x, y: event.y - 10, vx: 0, vy: -28, life: 0.7, max: 0.7, text: `+${event.gold}`, color: '#ffe08a' })
+      if (event.gold >= 8) bits.push({ kind: 'text', x: event.x, y: event.y - 10, vx: 0, vy: -28, life: 0.8, max: 0.8, text: `+${event.gold}`, color: '#ffe08a' })
     } else if (event.t === 'coin') {
       bits.push({ kind: 'text', x: event.x, y: event.y, vx: 0, vy: -24, life: 0.8, max: 0.8, text: `+${event.amount}`, color: '#ffe08a' })
     } else if (event.t === 'leak') {
@@ -163,9 +198,16 @@ function tickBits(dt: number) {
     bit.life -= dt
     bit.x += bit.vx * dt
     bit.y += bit.vy * dt
-    bit.vy += bit.kind === 'spark' ? 20 * dt : 0
+    if (bit.kind === 'spark') {
+      bit.vx *= 1 - dt * 3
+      bit.vy *= 1 - dt * 3
+    } else if (bit.kind === 'smoke') {
+      bit.vx *= 1 - dt * 1.5
+      bit.vy = bit.vy * (1 - dt * 1.5) - 4 * dt
+      bit.r = (bit.r ?? 6) + dt * 9
+    }
   }
-  while (bits.length > (frameMs > 18 ? 40 : 90)) bits.shift()
+  while (bits.length > (frameMs > 18 ? 60 : 140)) bits.shift()
   for (let i = bits.length - 1; i >= 0; i--) if (bits[i]!.life <= 0) bits.splice(i, 1)
   for (let i = scorches.length - 1; i >= 0; i--) {
     scorches[i]!.life -= dt
@@ -385,22 +427,6 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
     ctx.ellipse(x + 70, y + 8, 120, 32, -0.2, 0, Math.PI * 2)
     ctx.fill()
   }
-  ctx.strokeStyle = '#5a6844'
-  ctx.lineWidth = 2
-  ctx.lineCap = 'round'
-  for (let i = 0; i < 7; i++) {
-    const x = 90 + ((i * 173 + match.level.index * 40) % (WORLD.w - 180))
-    const y = 50 + ((i * 211) % (WORLD.h - 100))
-    const lean = Math.sin(view.time * 1.2 + i) * 0.18
-    ctx.save()
-    ctx.translate(x, y)
-    ctx.rotate(lean)
-    ctx.beginPath()
-    ctx.moveTo(0, 8)
-    ctx.quadraticCurveTo(6, -6, lean * 20, -22)
-    ctx.stroke()
-    ctx.restore()
-  }
   ctx.fillStyle = 'rgba(90, 74, 48, 0.35)'
   for (let i = 0; i < 18; i++) {
     const x = ((view.time * (8 + (i % 5)) + i * 90) % (WORLD.w + 40)) - 20
@@ -466,63 +492,85 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
 
   type Stamp = { y: number; draw: () => void }
   const stamps: Stamp[] = []
+  const phone = frame.viewH <= 560 ? 1.5 : 1
+  unitScale = phone
   for (const enemy of match.enemies) {
     const boss = enemy.kind.startsWith('boss')
-    const phone = frame.viewH <= 560 ? 1.5 : 1
-    const h = (boss ? 96 : enemy.flying ? 58 : 52) * phone
+    const scale = (boss ? BOSS_SCALE : ENEMY_SCALE) * phone
+    const half = enemySize(enemy.kind) * scale
     const heavy = enemy.kind === 'walker' || enemy.kind === 'heavy' || boss
     const wobble = Math.sin(view.time * (heavy ? 7 : 12) + enemy.id)
-    const bob = enemy.flying ? wobble * 2.2 : wobble * 1.2
-    const lift = enemy.flying ? 8 : 0
+    const bob = enemy.flying ? wobble * 1.6 : wobble * 0.35
+    const lift = enemy.flying ? 6 : 0
     const prev = bankOf.get(enemy.id) ?? enemy.angle
     const bank = Math.max(-0.4, Math.min(0.4, wrapAngle(enemy.angle - prev) * 6))
     bankOf.set(enemy.id, enemy.angle)
     stamps.push({
-      y: enemy.y,
+      y: enemy.y + (enemy.flying ? 1e4 : 0),
       draw: () => {
+        const turn = enemy.angle + (enemy.flying ? bank : 0)
         ctx.save()
-        ctx.translate(enemy.x, enemy.y + bob * 0.4)
-        drawShadow(ctx, enemy.flying ? 14 : 16, 6)
-        ctx.rotate(enemy.angle + (enemy.flying ? bank : 0))
-        drawUnit(ctx, enemy.kind, view.time + enemy.id, (boss ? 1.4 : enemy.flying ? 1.05 : 1.2) * phone)
+        ctx.translate(enemy.x, enemy.y - lift + bob)
+        ctx.rotate(turn)
+        drawEnemy(ctx, enemy.kind, view.time + enemy.id, scale, turn, enemy.hitFlash * 6, lift)
         ctx.restore()
-        if (frameMs < 20 && view.time - (puffAt.get(enemy.id) ?? -1) > 0.55 && bits.length < 48) {
+        if (enemy.maxShield > 0 && enemy.shield > 0) {
+          const a = 0.25 + 0.5 * (enemy.shield / enemy.maxShield)
+          const g = ctx.createRadialGradient(enemy.x, enemy.y, half * 0.6, enemy.x, enemy.y, half * 1.2)
+          g.addColorStop(0, 'rgba(120,220,255,0)')
+          g.addColorStop(1, `rgba(150,230,255,${a * 0.5})`)
+          ctx.fillStyle = g
+          ctx.beginPath()
+          ctx.arc(enemy.x, enemy.y, half * 1.2, 0, Math.PI * 2)
+          ctx.fill()
+          ctx.strokeStyle = `rgba(190,240,255,${a})`
+          ctx.lineWidth = 1.2
+          ctx.stroke()
+        }
+        if (enemy.heal > 0) {
+          const p = ((view.time + enemy.id * 0.37) % enemy.healEvery) / enemy.healEvery
+          ctx.strokeStyle = `rgba(120,230,150,${0.35 * (1 - p)})`
+          ctx.lineWidth = 1.5
+          ctx.beginPath()
+          ctx.arc(enemy.x, enemy.y, enemy.healRadius * p, 0, Math.PI * 2)
+          ctx.stroke()
+        }
+        if (frameMs < 20 && !enemy.flying && view.time - (puffAt.get(enemy.id) ?? -1) > 0.45 && bits.length < 90) {
           puffAt.set(enemy.id, view.time)
           const back = -Math.cos(enemy.angle)
           const by = -Math.sin(enemy.angle)
-          const hurt = enemy.hp < enemy.maxHp * 0.3
+          const hurt = enemy.hp < enemy.maxHp * 0.35
           bits.push({
-            kind: 'spark',
-            x: enemy.x + back * 16,
-            y: enemy.y - (enemy.flying ? lift : 8),
-            vx: back * 14,
-            vy: -10,
-            life: hurt ? 0.5 : 0.28,
-            max: hurt ? 0.5 : 0.28,
-            color: hurt ? 'rgba(70,70,70,0.65)' : 'rgba(150,120,80,0.45)',
+            kind: 'smoke',
+            x: enemy.x + back * half * 0.9,
+            y: enemy.y + by * half * 0.9,
+            vx: back * 8,
+            vy: by * 8 - (hurt ? 8 : 2),
+            life: hurt ? 1.1 : 0.7,
+            max: hurt ? 1.1 : 0.7,
+            color: hurt ? '58,54,50' : '176,152,112',
+            r: hurt ? 5 : 4,
           })
         }
-        if (enemy.hitFlash > 0.06) {
-          ctx.save()
-          ctx.globalCompositeOperation = 'lighter'
-          ctx.fillStyle = `rgba(255,255,255,${Math.min(0.85, enemy.hitFlash * 6)})`
-          ctx.beginPath()
-          ctx.ellipse(enemy.x, enemy.y - lift - h * 0.45, h * 0.28, h * 0.32, 0, 0, Math.PI * 2)
-          ctx.fill()
-          ctx.restore()
-        }
         if (enemy.hp < enemy.maxHp || enemy.shield < enemy.maxShield) {
-          const bw = boss ? 36 : 24
-          const by = enemy.y - lift - h - 6
-          ctx.fillStyle = 'rgba(0,0,0,0.45)'
-          ctx.fillRect(enemy.x - bw / 2, by, bw, 4)
-          ctx.fillStyle = '#e23b4a'
-          ctx.fillRect(enemy.x - bw / 2, by, bw * Math.max(0, enemy.hp / enemy.maxHp), 4)
+          const bw = boss ? 44 : Math.max(22, half * 1.3)
+          const bx = enemy.x - bw / 2
+          const barY = enemy.y - lift - half - 9
+          ctx.fillStyle = 'rgba(12,10,8,0.72)'
+          ctx.beginPath()
+          ctx.roundRect(bx - 1, barY - 1, bw + 2, 5, 2)
+          ctx.fill()
+          const f = Math.max(0, enemy.hp / enemy.maxHp)
+          ctx.fillStyle = f > 0.6 ? '#8fd16a' : f > 0.3 ? '#f0c53c' : '#e8513f'
+          ctx.fillRect(bx, barY, bw * f, 3)
+          if (enemy.maxShield > 0) {
+            ctx.fillStyle = '#8fdcf2'
+            ctx.fillRect(bx, barY - 2.5, bw * Math.max(0, enemy.shield / enemy.maxShield), 1.6)
+          }
         }
       },
     })
   }
-  const phone = frame.viewH <= 560 ? 1.5 : 1
   for (const kick of pendingKicks) {
     let best: Aim | null = null
     let bestD = 36 * 36
@@ -536,61 +584,30 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
     if (best) best.kick = 0.12
   }
   pendingKicks.length = 0
+  const tScale = TOWER_SCALE * phone
   for (const tower of match.towers) {
     const aim = stepAim(tower.id, tower.angle, view.simDt || 0, view.time)
     stamps.push({
       y: tower.y,
       draw: () => {
-        const h = 74 * phone
-        const kick = (aim.kick / 0.12) * 8
-        const ox = -Math.cos(aim.shown) * kick
-        const oy = -Math.sin(aim.shown) * kick * 0.35
-        if (tower.tier > 0) {
-          ctx.fillStyle = tower.tier === 2 ? 'rgba(240, 200, 80, 0.45)' : 'rgba(120, 190, 255, 0.35)'
-          ctx.beginPath()
-          ctx.ellipse(tower.x, tower.y + 2, 22, 8, 0, 0, Math.PI * 2)
-          ctx.fill()
-        }
         if (view.selected === tower.id) {
-          ctx.strokeStyle = '#ffe7a8'
+          ctx.strokeStyle = 'rgba(255,236,170,0.9)'
           ctx.lineWidth = 2
+          ctx.setLineDash([5, 4])
+          ctx.lineDashOffset = -view.time * 12
           ctx.beginPath()
-          ctx.ellipse(tower.x, tower.y, 26, 10, 0, 0, Math.PI * 2)
+          ctx.arc(tower.x, tower.y, (21 + tower.tier) * tScale + 4, 0, Math.PI * 2)
           ctx.stroke()
+          ctx.setLineDash([])
         }
         ctx.save()
         ctx.translate(tower.x, tower.y)
-        ctx.fillStyle = '#9a968c'
-        ctx.beginPath()
-        ctx.roundRect(-18 * phone, -13 * phone, 36 * phone, 26 * phone, 3)
-        ctx.fill()
-        ctx.fillStyle = 'rgba(255,255,255,0.18)'
-        ctx.fillRect(-16 * phone, -11 * phone, 14 * phone, 2)
+        drawTowerBase(ctx, tower.kind, tower.tier, tScale, view.time + tower.id)
+        const spins = turretSpins(tower.kind)
+        const turn = spins ? aim.shown : 0
+        ctx.rotate(turn)
+        drawTurret(ctx, tower.kind, tower.tier, view.time + tower.id * 0.3, tScale, turn, spins ? aim.kick / 0.12 : 0)
         ctx.restore()
-        ctx.save()
-        ctx.translate(tower.x + ox, tower.y + oy)
-        drawShadow(ctx, 18, 7)
-        ctx.rotate(aim.shown)
-        drawUnit(ctx, tower.kind, view.time, 1.35 * phone)
-        ctx.restore()
-        if (aim.kick > 0.02 && tower.kind !== 'press' && tower.kind !== 'banner') {
-          const reach = (26 + tower.tier * 3) * phone
-          const tipX = tower.x + ox + Math.cos(aim.shown) * reach
-          const tipY = tower.y + oy + Math.sin(aim.shown) * reach
-          ctx.save()
-          ctx.globalCompositeOperation = 'lighter'
-          ctx.fillStyle = tower.kind === 'frost' ? '#c8f4ff' : tower.kind === 'sniper' ? '#fffaf0' : '#ffe9a0'
-          ctx.beginPath()
-          ctx.arc(tipX, tipY, tower.kind === 'gatling' ? 3 : 6, 0, Math.PI * 2)
-          ctx.fill()
-          ctx.restore()
-        }
-        for (let i = 0; i <= tower.tier; i++) {
-          ctx.fillStyle = '#f0d36a'
-          ctx.beginPath()
-          ctx.arc(tower.x - 8 + i * 8, tower.y - h - 4, 2.4, 0, Math.PI * 2)
-          ctx.fill()
-        }
       },
     })
   }
@@ -602,16 +619,13 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
       draw: () => {
         ctx.save()
         ctx.globalAlpha = bad ? 0.45 : 0.85
-        ctx.save()
         ctx.translate(at.x, at.y)
-        drawShadow(ctx, 16, 6)
-        drawUnit(ctx, view.placing!, view.time, 1.3)
-        ctx.restore()
+        drawUnit(ctx, view.placing!, view.time, tScale, -0.6)
         ctx.restore()
         ctx.strokeStyle = bad ? '#e23b4a' : '#7ddea0'
         ctx.lineWidth = 3
         ctx.beginPath()
-        ctx.arc(at.x, at.y - 6, 22, 0, Math.PI * 2)
+        ctx.arc(at.x, at.y, 20 * tScale + 3, 0, Math.PI * 2)
         ctx.stroke()
       },
     })
@@ -622,97 +636,86 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
   void ordered
 
   for (const shot of match.shots) {
-    const aim = Math.atan2(shot.y - shot.originY, shot.x - shot.originX)
+    const prev = shotPrev.get(shot.id)
+    const aim = prev && (prev.x !== shot.x || prev.y !== shot.y) ? Math.atan2(shot.y - prev.y, shot.x - prev.x) : Math.atan2(shot.y - shot.originY, shot.x - shot.originX)
+    shotPrev.set(shot.id, { x: shot.x, y: shot.y })
+    const cx = Math.cos(aim)
+    const cy = Math.sin(aim)
     if (shot.mortar) {
-      const arc = Math.sin(Math.min(1, shot.t) * Math.PI) * 70
-      ctx.fillStyle = 'rgba(0,0,0,0.22)'
+      const t = Math.min(1, shot.t)
+      const arc = Math.sin(t * Math.PI) * 70
+      const size = 1 + Math.sin(t * Math.PI) * 0.6
+      ctx.fillStyle = 'rgba(30,20,8,0.25)'
       ctx.beginPath()
-      ctx.ellipse(shot.x, shot.y + 10, 6, 3, 0, 0, Math.PI * 2)
+      ctx.ellipse(shot.x, shot.y, 4 * size, 2.4 * size, 0, 0, Math.PI * 2)
       ctx.fill()
       ctx.save()
       ctx.translate(shot.x, shot.y - arc)
       ctx.rotate(aim)
-      ctx.fillStyle = '#6a7078'
-      ctx.fillRect(-7, -3, 14, 6)
-      ctx.strokeStyle = '#1c2024'
-      ctx.strokeRect(-7, -3, 14, 6)
-      ctx.fillStyle = '#e07a3a'
-      ctx.fillRect(-8, -2, 3, 4)
+      ctx.scale(size, size)
+      ctx.fillStyle = '#4c5044'
+      ctx.beginPath()
+      ctx.ellipse(0, 0, 5, 2.6, 0, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = '#c9a848'
+      ctx.fillRect(1.5, -2.2, 1.2, 4.4)
+      ctx.fillStyle = '#2c2e28'
+      ctx.fillRect(-7, -1.8, 2.5, 3.6)
       ctx.restore()
     } else if (shot.kind === 'frost') {
-      ctx.strokeStyle = 'rgba(200, 236, 255, 0.7)'
-      ctx.lineWidth = 2
+      const g = ctx.createRadialGradient(shot.x, shot.y, 0, shot.x, shot.y, 9)
+      g.addColorStop(0, 'rgba(240,252,255,1)')
+      g.addColorStop(0.35, 'rgba(160,225,250,0.8)')
+      g.addColorStop(1, 'rgba(120,200,240,0)')
+      ctx.fillStyle = g
       ctx.beginPath()
-      ctx.moveTo(shot.x, shot.y)
-      ctx.lineTo(shot.x - Math.cos(aim) * 14, shot.y - Math.sin(aim) * 14)
-      ctx.stroke()
-      ctx.fillStyle = '#e7f7ff'
-      ctx.beginPath()
-      ctx.arc(shot.x, shot.y, 5, 0, Math.PI * 2)
+      ctx.arc(shot.x, shot.y, 9, 0, Math.PI * 2)
       ctx.fill()
-      ctx.strokeStyle = '#7ec8e8'
-      ctx.stroke()
+      streak(ctx, shot.x, shot.y, cx, cy, 16, 3, 'rgba(190,235,255,0.55)')
     } else if (shot.kind === 'sam') {
+      if (frameMs < 20 && bits.length < 120) {
+        bits.push({ kind: 'smoke', x: shot.x - cx * 8, y: shot.y - cy * 8, vx: (Math.random() - 0.5) * 6, vy: -3, life: 0.8, max: 0.8, color: '214,208,196', r: 2.5 })
+      }
       ctx.save()
       ctx.translate(shot.x, shot.y)
       ctx.rotate(aim)
-      ctx.fillStyle = '#d7dde4'
-      ctx.fillRect(-8, -2.2, 16, 4.4)
-      ctx.strokeStyle = '#1c2024'
-      ctx.strokeRect(-8, -2.2, 16, 4.4)
-      ctx.fillStyle = '#e07a3a'
+      const g = ctx.createRadialGradient(-9, 0, 0, -9, 0, 6)
+      g.addColorStop(0, 'rgba(255,245,210,1)')
+      g.addColorStop(1, 'rgba(255,140,50,0)')
+      ctx.fillStyle = g
       ctx.beginPath()
-      ctx.moveTo(-8, -3)
-      ctx.lineTo(-16, 0)
-      ctx.lineTo(-8, 3)
+      ctx.arc(-9, 0, 6, 0, Math.PI * 2)
       ctx.fill()
+      ctx.fillStyle = '#e2e0d4'
+      ctx.beginPath()
+      ctx.roundRect(-8, -1.6, 15, 3.2, 1.6)
+      ctx.fill()
+      ctx.fillStyle = '#6f7650'
+      ctx.fillRect(3.5, -1.6, 3, 3.2)
+      ctx.fillStyle = '#5a5f48'
+      ctx.fillRect(-7.5, -3, 2.4, 6)
       ctx.restore()
     } else if (shot.kind === 'flak') {
-      ctx.fillStyle = '#c8d0a8'
+      streak(ctx, shot.x, shot.y, cx, cy, 12, 2, 'rgba(255,214,140,0.8)')
+      ctx.fillStyle = '#fff2c8'
       ctx.beginPath()
-      ctx.arc(shot.x, shot.y, 4, 0, Math.PI * 2)
+      ctx.arc(shot.x, shot.y, 1.8, 0, Math.PI * 2)
       ctx.fill()
-      ctx.strokeStyle = '#2c3428'
-      ctx.lineWidth = 2
-      ctx.beginPath()
-      ctx.moveTo(shot.x - 6, shot.y)
-      ctx.lineTo(shot.x + 6, shot.y)
-      ctx.moveTo(shot.x, shot.y - 6)
-      ctx.lineTo(shot.x, shot.y + 6)
-      ctx.stroke()
     } else if (shot.kind === 'gatling') {
-      ctx.strokeStyle = '#ffb15a'
-      ctx.lineWidth = 2
-      ctx.beginPath()
-      ctx.moveTo(shot.x, shot.y)
-      ctx.lineTo(shot.x - Math.cos(aim) * 16, shot.y - Math.sin(aim) * 16)
-      ctx.stroke()
-    } else if (shot.kind === 'crumb') {
-      ctx.save()
-      ctx.translate(shot.x, shot.y)
-      ctx.rotate(aim)
-      ctx.fillStyle = '#8a929c'
-      ctx.beginPath()
-      ctx.ellipse(0, 0, 7, 3.4, 0, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.strokeStyle = '#1c2024'
-      ctx.stroke()
-      ctx.fillStyle = '#e07a3a'
-      ctx.fillRect(-7, -1.4, 3, 2.8)
-      ctx.restore()
+      streak(ctx, shot.x, shot.y, cx, cy, 14, 1.6, 'rgba(255,220,130,0.95)')
     } else if (shot.kind === 'sniper') {
-      ctx.strokeStyle = '#fff6d0'
-      ctx.lineWidth = 2
-      ctx.beginPath()
-      ctx.moveTo(shot.x, shot.y)
-      ctx.lineTo(shot.x - Math.cos(aim) * 28, shot.y - Math.sin(aim) * 28)
-      ctx.stroke()
+      streak(ctx, shot.x, shot.y, cx, cy, 34, 2, 'rgba(255,250,235,0.95)')
     } else {
-      ctx.fillStyle = '#ffe08a'
+      streak(ctx, shot.x, shot.y, cx, cy, 12, 3.2, 'rgba(255,190,110,0.85)')
+      ctx.fillStyle = '#fff0cc'
       ctx.beginPath()
-      ctx.arc(shot.x, shot.y, 4.2, 0, Math.PI * 2)
+      ctx.arc(shot.x, shot.y, 2.2, 0, Math.PI * 2)
       ctx.fill()
     }
+  }
+  if (shotPrev.size > 200) {
+    const live = new Set(match.shots.map((sh) => sh.id))
+    for (const id of shotPrev.keys()) if (!live.has(id)) shotPrev.delete(id)
   }
 
   const start = pointAt(match.level.path, 16)
@@ -730,26 +733,53 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
 
   for (const bit of bits) {
     const a = Math.max(0, bit.life / bit.max)
+    if (bit.kind === 'smoke') {
+      ctx.fillStyle = `rgba(${bit.color},${0.5 * a})`
+      ctx.beginPath()
+      ctx.arc(bit.x, bit.y, bit.r ?? 5, 0, Math.PI * 2)
+      ctx.fill()
+      continue
+    }
+    if (bit.kind === 'flash') {
+      const r = (bit.r ?? 8) * (0.6 + 0.4 * a)
+      const g = ctx.createRadialGradient(bit.x, bit.y, 0, bit.x, bit.y, r)
+      g.addColorStop(0, `rgba(255,252,240,${a})`)
+      g.addColorStop(0.35, `rgba(${bit.color},${0.85 * a})`)
+      g.addColorStop(1, `rgba(${bit.color},0)`)
+      ctx.save()
+      ctx.globalCompositeOperation = 'lighter'
+      ctx.fillStyle = g
+      ctx.beginPath()
+      ctx.arc(bit.x, bit.y, r, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.restore()
+      continue
+    }
     ctx.globalAlpha = a
     if (bit.kind === 'text' && bit.text) {
-      ctx.fillStyle = bit.color
-      ctx.font = '700 16px Fredoka, sans-serif'
+      ctx.font = '700 15px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'
       ctx.textAlign = 'center'
+      ctx.lineWidth = 3
+      ctx.strokeStyle = 'rgba(20,14,6,0.7)'
+      ctx.strokeText(bit.text, bit.x, bit.y)
+      ctx.fillStyle = bit.color
       ctx.fillText(bit.text, bit.x, bit.y)
     } else if (bit.kind === 'spark') {
-      ctx.fillStyle = bit.color
+      ctx.strokeStyle = bit.color
+      ctx.lineWidth = 1.4
       ctx.beginPath()
-      ctx.arc(bit.x, bit.y, 2.4, 0, Math.PI * 2)
-      ctx.fill()
+      ctx.moveTo(bit.x, bit.y)
+      ctx.lineTo(bit.x - bit.vx * 0.03, bit.y - bit.vy * 0.03)
+      ctx.stroke()
     } else if (bit.kind === 'ring') {
       ctx.strokeStyle = bit.color
-      ctx.lineWidth = 3
+      ctx.lineWidth = 1.5 + a * 2
       ctx.beginPath()
-      ctx.arc(bit.x, bit.y, (bit.r ?? 20) * (1.05 - a), 0, Math.PI * 2)
+      ctx.arc(bit.x, bit.y, (bit.r ?? 20) * (1.05 - a * 0.7), 0, Math.PI * 2)
       ctx.stroke()
     } else if (bit.kind === 'line') {
       ctx.strokeStyle = bit.color
-      ctx.lineWidth = 2
+      ctx.lineWidth = 1.5
       ctx.beginPath()
       ctx.moveTo(bit.x, bit.y)
       ctx.lineTo(bit.x2 ?? bit.x, bit.y2 ?? bit.y)
@@ -758,20 +788,6 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
     ctx.globalAlpha = 1
   }
 
-  ctx.save()
-  ctx.strokeStyle = 'rgba(232, 206, 160, 0.16)'
-  ctx.lineWidth = 3
-  for (let row = 0; row < 4; row++) {
-    const base = row < 2 ? 18 + row * 12 : WORLD.h - 22 - (row - 2) * 12
-    ctx.beginPath()
-    for (let x = 0; x <= WORLD.w; x += 18) {
-      const y = base + Math.sin(view.time * 2.4 + x * 0.03 + row) * 3
-      if (x === 0) ctx.moveTo(x, y)
-      else ctx.lineTo(x, y)
-    }
-    ctx.stroke()
-  }
-  ctx.restore()
   if (match.phase === 'lost') {
     ctx.fillStyle = 'rgba(80, 10, 16, 0.28)'
     ctx.fillRect(0, 0, WORLD.w, WORLD.h)

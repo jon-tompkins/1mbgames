@@ -38,9 +38,9 @@ export const TOWERS: Record<TowerId, TowerDef> = {
     ground: true,
     shotSpeed: 340,
     tiers: [
-      tier({ damage: 16, rate: 1.0, range: 112, nextCost: 55 }),
-      tier({ damage: 26, rate: 1.15, range: 122, nextCost: 90 }),
-      tier({ damage: 40, rate: 1.28, range: 132, nextCost: null }),
+      tier({ damage: 38, rate: 1.6, range: 112, nextCost: 55 }),
+      tier({ damage: 62, rate: 1.8, range: 122, nextCost: 90 }),
+      tier({ damage: 95, rate: 2, range: 132, nextCost: null }),
     ],
   },
   gatling: {
@@ -53,9 +53,9 @@ export const TOWERS: Record<TowerId, TowerDef> = {
     airMul: 0.62,
     shotSpeed: 460,
     tiers: [
-      tier({ damage: 5, rate: 5.2, range: 102, nextCost: 95 }),
-      tier({ damage: 7, rate: 6.2, range: 108, nextCost: 140 }),
-      tier({ damage: 9, rate: 7.4, range: 114, nextCost: null }),
+      tier({ damage: 20, rate: 6, range: 102, nextCost: 95 }),
+      tier({ damage: 28, rate: 7.1, range: 108, nextCost: 140 }),
+      tier({ damage: 36, rate: 8.5, range: 114, nextCost: null }),
     ],
   },
   mortar: {
@@ -67,9 +67,9 @@ export const TOWERS: Record<TowerId, TowerDef> = {
     ground: true,
     shotSpeed: 210,
     tiers: [
-      tier({ damage: 28, rate: 0.48, range: 148, splash: 52, nextCost: 125 }),
-      tier({ damage: 44, rate: 0.52, range: 158, splash: 60, nextCost: 180 }),
-      tier({ damage: 68, rate: 0.58, range: 168, splash: 68, nextCost: null }),
+      tier({ damage: 60, rate: 0.7, range: 148, splash: 52, nextCost: 125 }),
+      tier({ damage: 95, rate: 0.8, range: 158, splash: 60, nextCost: 180 }),
+      tier({ damage: 147, rate: 0.9, range: 168, splash: 68, nextCost: null }),
     ],
   },
   frost: {
@@ -81,9 +81,9 @@ export const TOWERS: Record<TowerId, TowerDef> = {
     ground: true,
     shotSpeed: 300,
     tiers: [
-      tier({ damage: 4, rate: 1.05, range: 112, splash: 40, slow: 0.62, slowDur: 1.8, nextCost: 85 }),
-      tier({ damage: 6, rate: 1.15, range: 122, splash: 46, slow: 0.5, slowDur: 2.2, nextCost: 125 }),
-      tier({ damage: 9, rate: 1.25, range: 132, splash: 52, slow: 0.4, slowDur: 2.6, nextCost: null }),
+      tier({ damage: 8, rate: 1.4, range: 112, splash: 40, slow: 0.62, slowDur: 1.8, nextCost: 85 }),
+      tier({ damage: 12, rate: 1.5, range: 122, splash: 46, slow: 0.5, slowDur: 2.2, nextCost: 125 }),
+      tier({ damage: 17, rate: 1.6, range: 132, splash: 52, slow: 0.4, slowDur: 2.6, nextCost: null }),
     ],
   },
   sniper: {
@@ -96,9 +96,9 @@ export const TOWERS: Record<TowerId, TowerDef> = {
     airMul: 0.78,
     shotSpeed: 920,
     tiers: [
-      tier({ damage: 52, rate: 0.42, range: 220, pierce: 0.5, nextCost: 155 }),
-      tier({ damage: 84, rate: 0.48, range: 245, pierce: 0.75, nextCost: 220 }),
-      tier({ damage: 128, rate: 0.52, range: 270, pierce: 1, nextCost: null }),
+      tier({ damage: 85, rate: 0.6, range: 220, pierce: 0.5, nextCost: 155 }),
+      tier({ damage: 137, rate: 0.7, range: 245, pierce: 0.75, nextCost: 220 }),
+      tier({ damage: 209, rate: 0.8, range: 270, pierce: 1, nextCost: null }),
     ],
   },
   press: {
@@ -138,9 +138,9 @@ export const TOWERS: Record<TowerId, TowerDef> = {
     ground: false,
     shotSpeed: 300,
     tiers: [
-      tier({ damage: 16, rate: 1.45, range: 156, splash: 40, nextCost: 110 }),
-      tier({ damage: 24, rate: 1.6, range: 168, splash: 48, nextCost: 155 }),
-      tier({ damage: 34, rate: 1.75, range: 180, splash: 56, nextCost: null }),
+      tier({ damage: 67, rate: 3.2, range: 156, splash: 40, nextCost: 110 }),
+      tier({ damage: 101, rate: 3.5, range: 168, splash: 48, nextCost: 155 }),
+      tier({ damage: 142, rate: 3.9, range: 180, splash: 56, nextCost: null }),
     ],
   },
   sam: {
@@ -152,9 +152,9 @@ export const TOWERS: Record<TowerId, TowerDef> = {
     ground: false,
     shotSpeed: 230,
     tiers: [
-      tier({ damage: 42, rate: 0.5, range: 210, splash: 26, pierce: 0.25, nextCost: 140 }),
-      tier({ damage: 64, rate: 0.55, range: 230, splash: 32, pierce: 0.4, nextCost: 190 }),
-      tier({ damage: 90, rate: 0.62, range: 250, splash: 36, pierce: 0.55, nextCost: null }),
+      tier({ damage: 192, rate: 0.9, range: 210, splash: 26, pierce: 0.25, nextCost: 140 }),
+      tier({ damage: 292, rate: 1, range: 230, splash: 32, pierce: 0.4, nextCost: 190 }),
+      tier({ damage: 410, rate: 1.1, range: 250, splash: 36, pierce: 0.55, nextCost: null }),
     ],
   },
 }
