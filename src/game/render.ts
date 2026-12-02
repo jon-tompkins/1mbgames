@@ -34,20 +34,21 @@ function riverAt(x: number): [number, number] {
   return [324 + w, 446 + w]
 }
 
-function bake(match: Match): HTMLCanvasElement {
-  const key = match.level.id === 'skirmish' ? match.level.name : match.level.id
-  if (match.level.id === 'skirmish') {
-    for (const old of baked.keys()) {
-      if (old.startsWith('Skirmish') && old !== key) baked.delete(old)
-    }
+function bake(match: Match, scale = 1): HTMLCanvasElement {
+  const px = Math.max(1, Math.min(2, Math.round(scale * 4) / 4))
+  const id = match.level.id === 'skirmish' ? match.level.name : match.level.id
+  const key = `${id}@${px}`
+  for (const old of baked.keys()) {
+    if (old.startsWith(`${id}@`) && old !== key) baked.delete(old)
   }
   const hit = baked.get(key)
   if (hit) return hit
   const canvas = document.createElement('canvas')
-  canvas.width = WORLD.w
-  canvas.height = WORLD.h
+  canvas.width = Math.round(WORLD.w * px)
+  canvas.height = Math.round(WORLD.h * px)
   const ctx = canvas.getContext('2d')
   if (!ctx) return canvas
+  ctx.setTransform(px, 0, 0, px, 0, 0)
   paintField(ctx, match)
   baked.set(key, canvas)
   return canvas
@@ -373,7 +374,7 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
     frame.dpr * (frame.oy + jy),
   )
   ctx.imageSmoothingEnabled = true
-  ctx.drawImage(bake(match), 0, 0)
+  ctx.drawImage(bake(match, frame.dpr), 0, 0, WORLD.w, WORLD.h)
   ctx.save()
   for (let i = 0; i < 4; i++) {
     const x = ((view.time * 12 + i * 380) % (WORLD.w + 520)) - 260
@@ -467,7 +468,7 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
   const stamps: Stamp[] = []
   for (const enemy of match.enemies) {
     const boss = enemy.kind.startsWith('boss')
-    const phone = frame.viewH <= 560 ? 1.15 : 1
+    const phone = frame.viewH <= 560 ? 1.5 : 1
     const h = (boss ? 96 : enemy.flying ? 58 : 52) * phone
     const heavy = enemy.kind === 'walker' || enemy.kind === 'heavy' || boss
     const wobble = Math.sin(view.time * (heavy ? 7 : 12) + enemy.id)
@@ -521,7 +522,7 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
       },
     })
   }
-  const phone = frame.viewH <= 560 ? 1.15 : 1
+  const phone = frame.viewH <= 560 ? 1.5 : 1
   for (const kick of pendingKicks) {
     let best: Aim | null = null
     let bestD = 36 * 36
@@ -541,7 +542,7 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
       y: tower.y,
       draw: () => {
         const h = 74 * phone
-        const kick = (aim.kick / 0.12) * 4
+        const kick = (aim.kick / 0.12) * 8
         const ox = -Math.cos(aim.shown) * kick
         const oy = -Math.sin(aim.shown) * kick * 0.35
         if (tower.tier > 0) {
@@ -558,14 +559,24 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
           ctx.stroke()
         }
         ctx.save()
+        ctx.translate(tower.x, tower.y)
+        ctx.fillStyle = '#9a968c'
+        ctx.beginPath()
+        ctx.roundRect(-18 * phone, -13 * phone, 36 * phone, 26 * phone, 3)
+        ctx.fill()
+        ctx.fillStyle = 'rgba(255,255,255,0.18)'
+        ctx.fillRect(-16 * phone, -11 * phone, 14 * phone, 2)
+        ctx.restore()
+        ctx.save()
         ctx.translate(tower.x + ox, tower.y + oy)
         drawShadow(ctx, 18, 7)
         ctx.rotate(aim.shown)
         drawUnit(ctx, tower.kind, view.time, 1.35 * phone)
         ctx.restore()
         if (aim.kick > 0.02 && tower.kind !== 'press' && tower.kind !== 'banner') {
-          const tipX = tower.x + Math.cos(aim.shown) * (30 + tower.tier * 2)
-          const tipY = tower.y - h * 0.48 + Math.sin(aim.shown) * 8
+          const reach = (26 + tower.tier * 3) * phone
+          const tipX = tower.x + ox + Math.cos(aim.shown) * reach
+          const tipY = tower.y + oy + Math.sin(aim.shown) * reach
           ctx.save()
           ctx.globalCompositeOperation = 'lighter'
           ctx.fillStyle = tower.kind === 'frost' ? '#c8f4ff' : tower.kind === 'sniper' ? '#fffaf0' : '#ffe9a0'
@@ -747,10 +758,34 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
     ctx.globalAlpha = 1
   }
 
+  ctx.save()
+  ctx.strokeStyle = 'rgba(232, 206, 160, 0.16)'
+  ctx.lineWidth = 3
+  for (let row = 0; row < 4; row++) {
+    const base = row < 2 ? 18 + row * 12 : WORLD.h - 22 - (row - 2) * 12
+    ctx.beginPath()
+    for (let x = 0; x <= WORLD.w; x += 18) {
+      const y = base + Math.sin(view.time * 2.4 + x * 0.03 + row) * 3
+      if (x === 0) ctx.moveTo(x, y)
+      else ctx.lineTo(x, y)
+    }
+    ctx.stroke()
+  }
+  ctx.restore()
   if (match.phase === 'lost') {
     ctx.fillStyle = 'rgba(80, 10, 16, 0.28)'
     ctx.fillRect(0, 0, WORLD.w, WORLD.h)
   }
+  ctx.restore()
+  ctx.save()
+  ctx.setTransform(frame.dpr, 0, 0, frame.dpr, 0, 0)
+  const vig = ctx.createRadialGradient(frame.viewW / 2, frame.viewH / 2, Math.min(frame.viewW, frame.viewH) * 0.28, frame.viewW / 2, frame.viewH / 2, Math.max(frame.viewW, frame.viewH) * 0.72)
+  vig.addColorStop(0, 'rgba(0,0,0,0)')
+  vig.addColorStop(1, 'rgba(62, 36, 12, 0.32)')
+  ctx.fillStyle = vig
+  ctx.fillRect(0, 0, frame.viewW, frame.viewH)
+  ctx.fillStyle = 'rgba(255, 196, 120, 0.06)'
+  ctx.fillRect(0, 0, frame.viewW, frame.viewH)
   ctx.restore()
   frameMs = frameMs * 0.82 + (performance.now() - t0) * 0.18
 }
@@ -824,7 +859,7 @@ function presentField(ctx: Ctx) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   ctx.fillStyle = fieldBase(poster.level.biome, poster.level.id)
   ctx.fillRect(0, 0, viewW, viewH)
-  ctx.drawImage(bake(poster), ox, oy, dw, dh)
+  ctx.drawImage(bake(poster, dpr), ox, oy, dw, dh)
   ctx.restore()
 }
 

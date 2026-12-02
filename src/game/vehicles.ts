@@ -5,6 +5,11 @@ function box(ctx: Ctx, x: number, y: number, w: number, h: number, r: number, fi
   ctx.roundRect(x, y, w, h, r)
   ctx.fillStyle = fill
   ctx.fill()
+  ctx.strokeStyle = 'rgba(236, 220, 184, 0.45)'
+  ctx.lineWidth = 1
+  ctx.stroke()
+  ctx.fillStyle = 'rgba(255, 244, 214, 0.18)'
+  ctx.fillRect(x + 2, y + 1.5, w * 0.45, 1.4)
 }
 
 function wheels(ctx: Ctx, w: number, h: number, time: number) {

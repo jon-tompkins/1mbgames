@@ -79,6 +79,87 @@ function paintGrass(ctx: CanvasRenderingContext2D, biome: string, id: string, se
   ctx.drawImage(off, 0, 0, WORLD.w, WORLD.h)
 }
 
+function dunes(ctx: CanvasRenderingContext2D, rand: () => number) {
+  ctx.save()
+  ctx.lineCap = 'round'
+  for (let i = 0; i < 16; i++) {
+    const y = 30 + rand() * (WORLD.h - 60)
+    const dark = rand() > 0.5
+    ctx.strokeStyle = dark ? 'rgba(92, 70, 40, 0.16)' : 'rgba(214, 186, 132, 0.2)'
+    ctx.lineWidth = 2 + rand() * 2
+    ctx.beginPath()
+    let x = -20
+    ctx.moveTo(x, y)
+    while (x < WORLD.w + 20) {
+      const span = 70 + rand() * 50
+      ctx.quadraticCurveTo(x + span * 0.5, y + (rand() - 0.5) * 16, x + span, y + (rand() - 0.5) * 6)
+      x += span
+    }
+    ctx.stroke()
+  }
+  ctx.restore()
+}
+
+function groundMarks(ctx: CanvasRenderingContext2D, rand: () => number, path: Path) {
+  for (let i = 0; i < 9; i++) {
+    const x = rand() * WORLD.w
+    const y = rand() * WORLD.h
+    ctx.fillStyle = 'rgba(74, 54, 32, 0.14)'
+    ctx.beginPath()
+    ctx.ellipse(x, y, 40 + rand() * 70, 18 + rand() * 22, rand() * 1.2, 0, Math.PI * 2)
+    ctx.fill()
+    if (rand() > 0.4) {
+      ctx.strokeStyle = 'rgba(62, 46, 28, 0.28)'
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.moveTo(x - 18, y)
+      ctx.lineTo(x - 4, y + 6)
+      ctx.lineTo(x + 10, y - 2)
+      ctx.lineTo(x + 22, y + 5)
+      ctx.stroke()
+    }
+  }
+  for (let i = 0; i < 70; i++) {
+    const x = 16 + rand() * (WORLD.w - 32)
+    const y = 16 + rand() * (WORLD.h - 32)
+    if (distToPath(path, { x, y }).d < 40) continue
+    ctx.fillStyle = rand() > 0.5 ? 'rgba(90, 74, 52, 0.55)' : 'rgba(196, 176, 140, 0.7)'
+    ctx.beginPath()
+    ctx.ellipse(x, y, 1.4 + rand() * 1.6, 1 + rand(), rand(), 0, Math.PI * 2)
+    ctx.fill()
+  }
+  ctx.strokeStyle = 'rgba(86, 98, 52, 0.55)'
+  ctx.lineWidth = 1.2
+  ctx.lineCap = 'round'
+  for (let i = 0; i < 40; i++) {
+    const x = rand() * WORLD.w
+    const y = rand() * WORLD.h
+    if (distToPath(path, { x, y }).d < 50) continue
+    ctx.beginPath()
+    ctx.moveTo(x, y)
+    ctx.lineTo(x + 4, y - 7)
+    ctx.moveTo(x + 3, y)
+    ctx.lineTo(x + 7, y - 6)
+    ctx.stroke()
+  }
+}
+
+function gravel(ctx: CanvasRenderingContext2D, path: Path, rand: () => number) {
+  for (let d = 0; d < path.total; d += 14) {
+    const p = pointAt(path, d)
+    const nx = Math.cos(p.angle + Math.PI / 2)
+    const ny = Math.sin(p.angle + Math.PI / 2)
+    for (const side of [-1, 1]) {
+      if (rand() > 0.55) continue
+      const off = 34 + rand() * 10
+      const x = p.x + nx * side * off
+      const y = p.y + ny * side * off
+      ctx.fillStyle = 'rgba(86, 68, 44, 0.45)'
+      ctx.fillRect(x, y, 1.6 + rand(), 1.4)
+    }
+  }
+}
+
 function strokeAlong(ctx: CanvasRenderingContext2D, path: Path, width: number, color: string) {
   ctx.beginPath()
   const start = pointAt(path, 0)
@@ -143,6 +224,61 @@ function tree(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, bi
     ctx.ellipse(x + ox, y + oy - r * 0.15, rad, rad * 0.72, a, 0, Math.PI * 2)
     ctx.fill()
   }
+}
+
+function acacia(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
+  castShadow(ctx, x, y, r, r * 0.28)
+  ctx.fillStyle = '#6a5438'
+  ctx.fillRect(x - 2, y - r * 0.2, 4, r * 0.55)
+  ctx.fillStyle = '#3e5a30'
+  ctx.beginPath()
+  ctx.ellipse(x, y - r * 0.15, r, r * 0.42, 0, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.fillStyle = '#6e8450'
+  ctx.beginPath()
+  ctx.ellipse(x - r * 0.2, y - r * 0.28, r * 0.45, r * 0.16, -0.3, 0, Math.PI * 2)
+  ctx.fill()
+}
+
+function boulder(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
+  castShadow(ctx, x, y, r, r * 0.35)
+  ctx.fillStyle = '#6a6458'
+  ctx.beginPath()
+  ctx.ellipse(x, y, r, r * 0.72, 0.2, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.fillStyle = '#8a8478'
+  ctx.beginPath()
+  ctx.ellipse(x - r * 0.2, y - r * 0.16, r * 0.4, r * 0.22, -0.4, 0, Math.PI * 2)
+  ctx.fill()
+}
+
+function cluster(ctx: CanvasRenderingContext2D, x: number, y: number) {
+  rock(ctx, x - 10, y + 2, 12)
+  rock(ctx, x + 8, y - 2, 9)
+  rock(ctx, x + 1, y + 8, 7)
+}
+
+function bags(ctx: CanvasRenderingContext2D, x: number, y: number) {
+  castShadow(ctx, x, y, 16, 6)
+  ctx.fillStyle = '#8a7a52'
+  for (let i = 0; i < 3; i++) ctx.fillRect(x - 14 + i * 9, y - 5, 8, 12)
+  ctx.fillStyle = '#a89468'
+  ctx.fillRect(x - 8, y - 12, 16, 8)
+}
+
+function hulk(ctx: CanvasRenderingContext2D, x: number, y: number) {
+  castShadow(ctx, x, y, 22, 8)
+  ctx.fillStyle = '#5a4a38'
+  ctx.beginPath()
+  ctx.roundRect(x - 16, y - 8, 32, 16, 3)
+  ctx.fill()
+  ctx.fillStyle = '#3a342c'
+  ctx.fillRect(x - 4, y - 5, 10, 8)
+  ctx.strokeStyle = 'rgba(40, 28, 16, 0.5)'
+  ctx.beginPath()
+  ctx.moveTo(x - 10, y - 6)
+  ctx.lineTo(x + 6, y + 4)
+  ctx.stroke()
 }
 
 function palm(ctx: CanvasRenderingContext2D, x: number, y: number, h: number) {
@@ -267,6 +403,8 @@ export function paintField(ctx: CanvasRenderingContext2D, match: Match) {
   const seed = 400 + match.level.index * 131 + match.level.name.length * 17
   const rand = mulberry32(seed || 1)
   paintGrass(ctx, match.level.biome, match.level.id, seed)
+  dunes(ctx, rand)
+  groundMarks(ctx, rand, match.level.path)
   for (let i = 0; i < 5; i++) {
     const x = 80 + rand() * (WORLD.w - 160)
     const y = 60 + rand() * (WORLD.h - 120)
@@ -303,12 +441,18 @@ export function paintField(ctx: CanvasRenderingContext2D, match: Match) {
   strokeAlong(ctx, road, 78, night ? '#3a342c' : '#c4a36e')
   strokeAlong(ctx, road, 52, night ? '#4a4438' : '#d4b888')
   tireTracks(ctx, road)
+  gravel(ctx, road, rand)
   paintAirLane(ctx, match, false)
 
   for (const block of fieldBlocks(match)) {
     if (block.kind === 'rock') rock(ctx, block.x, block.y, 16 + (block.x % 7))
+    else if (block.kind === 'boulder') boulder(ctx, block.x, block.y, 22 + (block.x % 8))
+    else if (block.kind === 'cluster') cluster(ctx, block.x, block.y)
+    else if (block.kind === 'bags') bags(ctx, block.x, block.y)
+    else if (block.kind === 'hulk') hulk(ctx, block.x, block.y)
     else if (block.kind === 'barrel') barrel(ctx, block.x, block.y)
-    else if (block.kind === 'palm') palm(ctx, block.x, block.y, 34 + (block.y % 10))
+    else if (block.kind === 'palm') palm(ctx, block.x, block.y, 52 + (block.y % 14))
+    else if (block.kind === 'acacia') acacia(ctx, block.x, block.y, 28 + (block.x % 8))
     else if (block.kind === 'pine') tree(ctx, block.x, block.y, 26, biome, 'pine', rand)
     else tree(ctx, block.x, block.y, 18 + (block.x % 6), biome, 'scrub', rand)
   }
@@ -319,7 +463,7 @@ export interface FieldBlock {
   x: number
   y: number
   r: number
-  kind: 'pine' | 'palm' | 'scrub' | 'rock' | 'barrel'
+  kind: 'pine' | 'palm' | 'acacia' | 'scrub' | 'rock' | 'boulder' | 'cluster' | 'barrel' | 'bags' | 'hulk'
 }
 
 const coverCache = new Map<string, FieldBlock[]>()
@@ -333,10 +477,10 @@ export function fieldBlocks(match: Match): FieldBlock[] {
   const out: FieldBlock[] = []
   const open = (x: number, y: number, r: number) => {
     if (x < 22 || y < 22 || x > WORLD.w - 22 || y > WORLD.h - 22) return false
-    if (distToPath(match.level.path, { x, y }).d < 112) return false
-    if (distToPath(match.level.air, { x, y }).d < 100) return false
+    if (distToPath(match.level.path, { x, y }).d < 84) return false
+    if (distToPath(match.level.air, { x, y }).d < 48) return false
     for (const slot of match.level.slots) {
-      if ((slot.x - x) ** 2 + (slot.y - y) ** 2 < 66 * 66) return false
+      if ((slot.x - x) ** 2 + (slot.y - y) ** 2 < 78 * 78) return false
     }
     for (const block of out) {
       const need = block.r + r + 10
@@ -349,22 +493,31 @@ export function fieldBlocks(match: Match): FieldBlock[] {
     if (biome === 'yarn') return roll > 0.58 ? 'barrel' : roll > 0.28 ? 'rock' : 'scrub'
     if (biome === 'night') return roll > 0.52 ? 'pine' : roll > 0.24 ? 'rock' : 'scrub'
     if (biome === 'creek') return roll > 0.5 ? 'pine' : roll > 0.22 ? 'rock' : 'scrub'
-    if (pinch) return roll > 0.62 ? 'rock' : roll > 0.34 ? 'scrub' : 'barrel'
-    return roll > 0.74 ? 'palm' : roll > 0.46 ? 'pine' : roll > 0.2 ? 'rock' : 'scrub'
+    if (pinch) return roll > 0.55 ? 'scrub' : roll > 0.3 ? 'rock' : 'bags'
+    return roll > 0.55 ? 'palm' : roll > 0.32 ? 'acacia' : roll > 0.18 ? 'boulder' : roll > 0.08 ? 'hulk' : 'cluster'
   }
-  for (let y = 36; y < WORLD.h - 24; y += 54) {
-    for (let x = 36; x < WORLD.w - 24; x += 58) {
+  for (let y = 36; y < WORLD.h - 24; y += 46) {
+    for (let x = 36; x < WORLD.w - 24; x += 50) {
       const px = x + (rand() - 0.5) * 30
       const py = y + (rand() - 0.5) * 24
       const along = distToPath(match.level.path, { x: px, y: py }).d
-      if (along < 112) continue
-      const pinch = along < 176
-      if (pinch ? rand() > 0.2 : rand() > 0.8) continue
+      if (along < 84) continue
+      const pinch = along < 150
+      if (pinch ? rand() > 0.55 : rand() > 0.22) continue
       const kind = pick(pinch)
-      const radius = kind === 'barrel' ? 16 : kind === 'rock' ? 22 : kind === 'palm' ? 16 : kind === 'pine' ? 26 : 20
+      const radius = kind === 'boulder' || kind === 'cluster' || kind === 'pine' || kind === 'acacia' ? 24 : kind === 'hulk' ? 20 : 16
       if (!open(px, py, radius)) continue
       out.push({ x: px, y: py, r: radius, kind })
     }
+  }
+  const big: FieldBlock['kind'][] = ['palm', 'acacia', 'boulder', 'cluster', 'hulk']
+  for (let i = 0; i < 48; i++) {
+    const px = 40 + rand() * (WORLD.w - 80)
+    const py = 36 + rand() * (WORLD.h - 72)
+    const kind = big[Math.floor(rand() * big.length)] ?? 'palm'
+    const radius = kind === 'hulk' ? 20 : 24
+    if (!open(px, py, radius)) continue
+    out.push({ x: px, y: py, r: radius, kind })
   }
   coverCache.set(key, out)
   return out
