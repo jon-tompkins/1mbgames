@@ -17,8 +17,7 @@ import {
   waveGroups,
 } from './game/content'
 import { makeSkirmish } from './game/skirmish'
-import { drawCatUnit } from './game/draw'
-import { spriteIcon, spritesReady } from './game/sprites'
+import { drawCatUnit, paintTowerIcon } from './game/draw'
 import {
   STEP,
   bossAlive,
@@ -346,7 +345,8 @@ function layout() {
   const standalone = isStandalone()
   const coarse = window.matchMedia('(pointer: coarse)').matches
   const portrait = coarse && h > w && Math.min(w, h) <= 540
-  const compact = !portrait && (standalone || (h <= 540 && w > h))
+  const frameH = Math.min(w, h * (16 / 9)) * (9 / 16)
+  const compact = !portrait && (standalone || (h <= 540 && w > h) || frameH < 320)
   root.classList.toggle('portrait-phone', portrait)
   root.classList.toggle('compact', compact)
   root.classList.toggle('standalone', standalone)
@@ -480,7 +480,7 @@ function paintArmory() {
     const icon = document.createElement('canvas')
     icon.width = 72
     icon.height = 56
-    spriteIcon(icon, item.id)
+    paintTowerIcon(icon, item.id)
     block.append(icon)
     const title = document.createElement('h3')
     title.innerHTML = `${TOWERS[item.id].name} <em>${targetClass(item.id)}</em>`
@@ -947,7 +947,7 @@ function buildCards() {
     icon.width = 120
     icon.height = 72
     const ictx = icon.getContext('2d')
-    if (ictx) spriteIcon(icon, id)
+    if (ictx) paintTowerIcon(icon, id)
     const name = document.createElement('div')
     name.className = 'nm'
     name.innerHTML = `<span class="full">${def.name}</span><span class="short">${item.short}</span>`
@@ -1319,8 +1319,31 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('.ab')) {
 }
 
 canvas.addEventListener('pointerdown', (event) => {
-  if (screen !== 'play') return
+  if (screen !== 'play' || event.button !== 0) return
+  try {
+    canvas.setPointerCapture(event.pointerId)
+  } catch {
+    /* pointer already gone */
+  }
   onMap(worldPoint(event))
+})
+canvas.addEventListener('pointerup', (event) => {
+  if (canvas.hasPointerCapture(event.pointerId)) {
+    try {
+      canvas.releasePointerCapture(event.pointerId)
+    } catch {
+      /* already released */
+    }
+  }
+})
+canvas.addEventListener('pointercancel', (event) => {
+  if (canvas.hasPointerCapture(event.pointerId)) {
+    try {
+      canvas.releasePointerCapture(event.pointerId)
+    } catch {
+      /* already released */
+    }
+  }
 })
 canvas.addEventListener('pointermove', (event) => {
   hover = worldPoint(event)
@@ -1500,13 +1523,34 @@ function syncFullscreen() {
   if (alone) show('fs-nudge', false)
 }
 
+let nudgeSeen = false
+
+function nudgeDismissed(): boolean {
+  if (nudgeSeen) return true
+  try {
+    nudgeSeen = localStorage.getItem(NUDGE_KEY) === '1'
+  } catch {
+    nudgeSeen = false
+  }
+  return nudgeSeen
+}
+
+function dismissNudge() {
+  nudgeSeen = true
+  try {
+    localStorage.setItem(NUDGE_KEY, '1')
+  } catch {
+    /* in-memory flag already set */
+  }
+}
+
 function maybeNudge() {
   const blocked = screen !== 'title' || modalOpen || document.getElementById('cutscene')?.classList.contains('hidden') === false
   if (blocked || aloneNow() || !isIPhoneSafari()) {
     show('fs-nudge', false)
     return
   }
-  if (localStorage.getItem(NUDGE_KEY) === '1') return
+  if (nudgeDismissed()) return
   show('fs-nudge', true)
 }
 
@@ -1518,12 +1562,12 @@ fullBtn.addEventListener('click', () => void toggleFullscreen())
 titleFull.addEventListener('click', () => void toggleFullscreen())
 mustButton('install-close').addEventListener('click', () => show('install', false))
 mustButton('fs-nudge-open').addEventListener('click', () => {
-  localStorage.setItem(NUDGE_KEY, '1')
+  dismissNudge()
   show('fs-nudge', false)
   openInstall()
 })
 mustButton('fs-nudge-x').addEventListener('click', () => {
-  localStorage.setItem(NUDGE_KEY, '1')
+  dismissNudge()
   show('fs-nudge', false)
 })
 document.addEventListener('fullscreenchange', () => {
@@ -1539,7 +1583,6 @@ document.addEventListener('gesturestart', (event) => {
 })
 
 buildCards()
-void spritesReady.then(() => buildCards())
 layout()
 fitCanvas()
 syncFullscreen()

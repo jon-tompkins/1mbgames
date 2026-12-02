@@ -1,7 +1,5 @@
 import { mulberry32, pointAt, WORLD, type Vec } from './geom'
-import { terrainPattern } from './sprites'
 import type { Match } from './types'
-import type { SpriteName } from './sprite-frames'
 
 export function fieldBase(biome: string, id: string): string {
   if (id === 'kite') return '#6eae52'
@@ -52,8 +50,8 @@ function grassColors(biome: string, id: string): [string, string, string] {
 
 function paintGrass(ctx: CanvasRenderingContext2D, biome: string, id: string, seed: number) {
   const [lo, hi, alt] = grassColors(biome, id)
-  const w = 160
-  const h = 90
+  const w = 420
+  const h = 236
   const off = document.createElement('canvas')
   off.width = w
   off.height = h
@@ -290,42 +288,62 @@ function wall(ctx: CanvasRenderingContext2D, x: number, y: number, angle: number
   ctx.restore()
 }
 
+function sunWash(ctx: CanvasRenderingContext2D, biome: string) {
+  if (biome === 'night') {
+    const moon = ctx.createRadialGradient(180, 90, 10, 180, 90, 340)
+    moon.addColorStop(0, 'rgba(210, 220, 200, 0.16)')
+    moon.addColorStop(1, 'rgba(210, 220, 200, 0)')
+    ctx.fillStyle = moon
+    ctx.fillRect(0, 0, WORLD.w, WORLD.h)
+    return
+  }
+  const warm = biome === 'barley' || biome === 'yarn'
+  const sun = ctx.createRadialGradient(1040, 90, 20, 980, 160, 620)
+  sun.addColorStop(0, warm ? 'rgba(255, 220, 140, 0.34)' : 'rgba(255, 236, 180, 0.26)')
+  sun.addColorStop(1, 'rgba(255, 236, 180, 0)')
+  ctx.fillStyle = sun
+  ctx.fillRect(0, 0, WORLD.w, WORLD.h)
+  const grade = ctx.createLinearGradient(0, 0, 0, WORLD.h)
+  grade.addColorStop(0, 'rgba(255,255,255,0.07)')
+  grade.addColorStop(0.55, 'rgba(0,0,0,0)')
+  grade.addColorStop(1, biome === 'night' ? 'rgba(0,0,0,0.28)' : 'rgba(20, 36, 12, 0.16)')
+  ctx.fillStyle = grade
+  ctx.fillRect(0, 0, WORLD.w, WORLD.h)
+}
+
 export function paintField(ctx: CanvasRenderingContext2D, match: Match) {
   const biome = match.level.id === 'kite' ? 'kite' : match.level.biome
   const seed = 400 + match.level.index * 131 + match.level.name.length * 17
   const rand = mulberry32(seed || 1)
-  const grass = terrainPattern('tex-grass')
-  if (grass) {
-    ctx.fillStyle = grass
-    ctx.fillRect(0, 0, WORLD.w, WORLD.h)
-    ctx.fillStyle =
-      match.level.id === 'kite' ? 'rgba(190, 220, 90, 0.16)'
-      : biome === 'barley' ? 'rgba(220, 170, 40, 0.36)'
-      : biome === 'yarn' ? 'rgba(130, 90, 40, 0.45)'
-      : biome === 'night' ? 'rgba(8, 22, 46, 0.6)'
-      : biome === 'creek' ? 'rgba(30, 80, 40, 0.18)'
-      : 'rgba(60, 120, 30, 0.12)'
-    ctx.fillRect(0, 0, WORLD.w, WORLD.h)
-  } else paintGrass(ctx, match.level.biome, match.level.id, seed)
-  ctx.save()
-  for (let i = 0; i < 22; i++) {
-    const x = rand() * WORLD.w
-    const y = rand() * WORLD.h
-    ctx.globalAlpha = 0.14 + rand() * 0.12
-    ctx.fillStyle = rand() > 0.5 ? '#6aaa44' : '#3d782c'
+  const [lo, hi, alt] = grassColors(biome, match.level.id)
+  const base = ctx.createLinearGradient(0, 0, WORLD.w * 0.2, WORLD.h)
+  base.addColorStop(0, hi)
+  base.addColorStop(1, lo)
+  ctx.fillStyle = base
+  ctx.fillRect(0, 0, WORLD.w, WORLD.h)
+  const mounds = [
+    [240, 150], [620, 90], [1020, 170], [160, 430], [520, 560], [900, 600], [1140, 420], [760, 340],
+  ]
+  for (const [mx, my] of mounds) {
+    const x = (mx ?? 0) + (rand() - 0.5) * 40
+    const y = (my ?? 0) + (rand() - 0.5) * 24
+    const rx = 150 + rand() * 90
+    const ry = 46 + rand() * 28
+    ctx.fillStyle = biome === 'night' ? 'rgba(0,0,0,0.28)' : 'rgba(20, 40, 12, 0.16)'
     ctx.beginPath()
-    ctx.ellipse(x, y, 40 + rand() * 90, 22 + rand() * 40, rand() * 3, 0, Math.PI * 2)
+    ctx.ellipse(x + 10, y + ry * 0.42, rx * 0.92, ry * 0.62, 0, 0, Math.PI * 2)
+    ctx.fill()
+    const hill = ctx.createRadialGradient(x - rx * 0.28, y - ry * 0.45, rx * 0.05, x, y, rx)
+    hill.addColorStop(0, hi)
+    hill.addColorStop(0.62, alt)
+    hill.addColorStop(1, lo)
+    ctx.fillStyle = hill
+    ctx.beginPath()
+    ctx.ellipse(x, y, rx, ry, (rand() - 0.5) * 0.4, 0, Math.PI * 2)
     ctx.fill()
   }
-  ctx.restore()
+  sunWash(ctx, biome)
 
-  if (biome === 'night') {
-    const moon = ctx.createRadialGradient(150, 80, 8, 150, 80, 280)
-    moon.addColorStop(0, 'rgba(230, 236, 210, 0.22)')
-    moon.addColorStop(1, 'rgba(230, 236, 210, 0)')
-    ctx.fillStyle = moon
-    ctx.fillRect(0, 0, WORLD.w, WORLD.h)
-  }
   if (match.level.biome === 'creek') {
     ctx.fillStyle = '#6a5848'
     ctx.fillRect(0, 300, WORLD.w, 170)
@@ -345,11 +363,13 @@ export function paintField(ctx: CanvasRenderingContext2D, match: Match) {
   }
 
   const pts = match.level.points
-  const dirt = biome === 'night' ? '#5a4a38' : biome === 'yarn' ? '#b89a6a' : '#c4925a'
-  const edge = biome === 'night' ? '#2a241c' : '#5c3e24'
-  strokeRoad(ctx, pts, 78, '#3a2c1c')
+  const dirt = biome === 'night' ? '#5a4a38' : biome === 'yarn' ? '#c4a56e' : biome === 'barley' ? '#d2b15a' : '#c4925a'
+  const edge = biome === 'night' ? '#2a241c' : '#4e341c'
+  strokeRoad(ctx, pts, 98, 'rgba(24, 16, 8, 0.28)')
+  strokeRoad(ctx, pts, 80, '#2a1c12')
   strokeRoad(ctx, pts, 66, edge)
-  strokeRoad(ctx, pts, 54, dirt)
+  strokeRoad(ctx, pts, 52, dirt)
+  strokeRoad(ctx, pts, 18, biome === 'night' ? 'rgba(190, 160, 120, 0.16)' : 'rgba(244, 214, 160, 0.42)')
 
   const path = match.level.path
   ctx.lineCap = 'round'
@@ -432,136 +452,71 @@ export function paintField(ctx: CanvasRenderingContext2D, match: Match) {
     return x < 16 || y < 16 || x > WORLD.w - 16 || y > WORLD.h - 16
   }
 
-  const speciesOff = ['round', 'pine', 'bush'] as const
-  void speciesOff
-  if (false) {
   const species = ['round', 'pine', 'bush'] as const
   const clusters = [
-    [70, 70],
-    [180, 90],
-    [1120, 80],
-    [1210, 180],
-    [80, 620],
-    [220, 650],
+    [80, 80],
+    [200, 70],
+    [1100, 70],
+    [1200, 200],
+    [70, 600],
+    [240, 640],
     [1080, 640],
-    [1200, 540],
-    [640, 40],
-    [640, 680],
+    [1180, 520],
   ]
   for (const [cx, cy] of clusters) {
-    const n = 4 + Math.floor(rand() * 3)
+    const n = biome === 'yarn' ? 2 : 3
     for (let i = 0; i < n; i++) {
-      const x = (cx ?? 0) + (rand() - 0.5) * 90
-      const y = (cy ?? 0) + (rand() - 0.5) * 70
-      if (blocked(x, y, 78)) continue
-      const spec = species[Math.floor(rand() * species.length)] ?? 'round'
-      tree(ctx, x, y, spec === 'bush' ? 18 + rand() * 10 : 28 + rand() * 18, biome, spec, rand)
+      const x = (cx ?? 0) + (rand() - 0.5) * 80
+      const y = (cy ?? 0) + (rand() - 0.5) * 50
+      if (blocked(x, y, 96)) continue
+      const spec = biome === 'night' || biome === 'creek' ? 'pine' : species[Math.floor(rand() * species.length)] ?? 'round'
+      tree(ctx, x, y, spec === 'bush' ? 16 + rand() * 8 : 26 + rand() * 14, biome, spec, rand)
     }
   }
-
-  for (let i = 0; i < 8; i++) {
-    const d = 80 + rand() * (path.total - 120)
-    const p = pointAt(path, d)
-    const side = rand() > 0.5 ? 1 : -1
-    const dist = 120 + rand() * 40
-    const x = p.x + Math.cos(p.angle + Math.PI / 2) * side * dist
-    const y = p.y + Math.sin(p.angle + Math.PI / 2) * side * dist
-    if (blocked(x, y, 24)) continue
+  for (let i = 0; i < 10; i++) {
+    const x = 40 + rand() * (WORLD.w - 80)
+    const y = 40 + rand() * (WORLD.h - 80)
+    if (blocked(x, y, 70)) continue
     const roll = rand()
-    if (biome === 'yarn') {
-      if (roll > 0.66) hulk(ctx, x, y)
-      else if (roll > 0.33) tires(ctx, x, y)
-      else scrap(ctx, x, y)
-    } else if (roll > 0.72) barrel(ctx, x, y)
+    if (roll > 0.72) rock(ctx, x, y, 8 + rand() * 6)
     else if (roll > 0.48) hay(ctx, x, y)
-    else if (roll > 0.24) crate(ctx, x, y)
-    else log(ctx, x, y, rand)
-  }
-  }
-
-  if (biome === 'yarn') {
-    for (let i = 0; i < 10; i++) {
-      const x = 60 + rand() * 1160
-      const y = 50 + rand() * 620
-      if (blocked(x, y, 40)) continue
-      ctx.fillStyle = 'rgba(30, 24, 16, 0.35)'
+    else if (biome !== 'night' && roll > 0.28) {
+      ctx.strokeStyle = '#3e7a32'
+      ctx.lineWidth = 1.5
       ctx.beginPath()
-      ctx.ellipse(x, y, 18 + rand() * 16, 8 + rand() * 6, rand(), 0, Math.PI * 2)
+      ctx.moveTo(x, y)
+      ctx.lineTo(x, y - 8)
+      ctx.stroke()
+      ctx.fillStyle = rand() > 0.5 ? '#f07a9a' : rand() > 0.5 ? '#f2d15a' : '#fff'
+      for (let p = 0; p < 5; p++) {
+        const a = (p / 5) * Math.PI * 2
+        ctx.beginPath()
+        ctx.arc(x + Math.cos(a) * 3.2, y - 10 + Math.sin(a) * 3.2, 2.2, 0, Math.PI * 2)
+        ctx.fill()
+      }
+      ctx.fillStyle = '#f2d15a'
+      ctx.beginPath()
+      ctx.arc(x, y - 10, 1.5, 0, Math.PI * 2)
+      ctx.fill()
+    } else log(ctx, x, y, rand)
+  }
+  for (let d = 36; d < path.total - 24; d += 42) {
+    const p = pointAt(path, d)
+    const side = Math.floor(d / 42) % 2 ? 7 : -7
+    const nx = Math.cos(p.angle + Math.PI / 2)
+    const ny = Math.sin(p.angle + Math.PI / 2)
+    ctx.fillStyle = 'rgba(74, 48, 28, 0.38)'
+    for (const [ox, oy] of [[0, 0], [3.2, -2.1], [-2.2, -1.6]] as const) {
+      ctx.beginPath()
+      ctx.ellipse(p.x + nx * side + ox, p.y + ny * side + oy, 1.35, 0.9, p.angle, 0, Math.PI * 2)
       ctx.fill()
     }
   }
 
-  void blocked
+  const vig = ctx.createRadialGradient(WORLD.w * 0.5, WORLD.h * 0.45, WORLD.h * 0.2, WORLD.w * 0.5, WORLD.h * 0.4, WORLD.w * 0.72)
+  vig.addColorStop(0, 'rgba(0,0,0,0)')
+  vig.addColorStop(1, biome === 'night' ? 'rgba(0, 0, 0, 0.35)' : 'rgba(18, 28, 10, 0.2)')
+  ctx.fillStyle = vig
+  ctx.fillRect(0, 0, WORLD.w, WORLD.h)
 }
 
-const grassTiles = new Map<string, HTMLCanvasElement>()
-
-export function paintGrassCover(ctx: CanvasRenderingContext2D, w: number, h: number, biome: string, id: string) {
-  const key = `${biome}:${id}`
-  let tile = grassTiles.get(key)
-  if (!tile) {
-    tile = document.createElement('canvas')
-    tile.width = 160
-    tile.height = 90
-    const g = tile.getContext('2d')
-    if (!g) return
-    const full = document.createElement('canvas')
-    full.width = WORLD.w
-    full.height = WORLD.h
-    const fg = full.getContext('2d')
-    if (!fg) return
-    paintGrass(fg, biome, id, 400 + id.length * 17)
-    g.imageSmoothingEnabled = true
-    g.drawImage(full, 0, 0, 160, 90)
-    grassTiles.set(key, tile)
-  }
-  ctx.imageSmoothingEnabled = true
-  ctx.drawImage(tile, 0, 0, w, h)
-}
-
-export interface FieldProp {
-  name: SpriteName
-  x: number
-  y: number
-  h: number
-}
-
-const propCache = new Map<string, FieldProp[]>()
-
-export function fieldProps(match: Match): FieldProp[] {
-  const key = match.level.id === 'skirmish' ? match.level.name : match.level.id
-  const hit = propCache.get(key)
-  if (hit) return hit
-  const rand = mulberry32(900 + match.level.index * 17 + match.level.name.length)
-  const biome = match.level.id === 'kite' ? 'kite' : match.level.biome
-  const pool: SpriteName[] =
-    biome === 'yarn' ? ['tire-a', 'tire-c', 'barrel-a', 'crate-a', 'hulk', 'hay-a', 'bush']
-    : biome === 'night' ? ['pine-a', 'pine-b', 'rocks', 'tree-m', 'bush']
-    : biome === 'creek' ? ['pine-a', 'rocks', 'tree-l', 'bush', 'barrel-b']
-    : biome === 'barley' ? ['hay-a', 'hay-b', 'tree-m', 'tree-s', 'crate-b', 'bush']
-    : ['tree-l', 'tree-m', 'tree-s', 'bush', 'pine-b', 'rocks', 'crate-a']
-  const spots = [
-    [70, 60], [160, 90], [260, 50], [980, 60], [1100, 70], [1200, 160],
-    [60, 300], [40, 480], [80, 620], [200, 660], [1000, 650], [1160, 560],
-    [1220, 400], [640, 36], [640, 690],
-  ]
-  const props: FieldProp[] = []
-  const far = (x: number, y: number) => {
-    for (const s of match.level.samples) {
-      if ((s.x - x) ** 2 + (s.y - y) ** 2 < 130 * 130) return false
-    }
-    return x > 20 && y > 20 && x < WORLD.w - 20 && y < WORLD.h - 20
-  }
-  for (const [sx, sy] of spots) {
-    for (let i = 0; i < 4; i++) {
-      const x = (sx ?? 0) + (rand() - 0.5) * 70
-      const y = (sy ?? 0) + (rand() - 0.5) * 50
-      if (!far(x, y)) continue
-      const name = pool[Math.floor(rand() * pool.length)] ?? 'bush'
-      const h = name.startsWith('tree') ? 84 : name.startsWith('pine') ? 92 : name === 'hulk' ? 42 : name === 'rocks' ? 54 : 48
-      props.push({ name, x, y, h })
-    }
-  }
-  propCache.set(key, props)
-  return props
-}

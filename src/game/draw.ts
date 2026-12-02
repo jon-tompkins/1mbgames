@@ -602,189 +602,375 @@ export function paintScene(ctx: Ctx, scene: SceneId, time: number) {
   }
 }
 
-function disc(ctx: Ctx, tier: 0 | 1 | 2, fill: string) {
-  ctx.fillStyle = 'rgba(20, 14, 8, 0.4)'
+const INK = '#2a1d14'
+
+function ink(ctx: Ctx, width = 1.5) {
+  ctx.strokeStyle = INK
+  ctx.lineWidth = width
+  ctx.lineJoin = 'round'
+  ctx.lineCap = 'round'
+}
+
+function blob(ctx: Ctx, x: number, y: number, rx: number, ry: number, fill: string, rot = 0, width = 1.5) {
   ctx.beginPath()
-  ctx.ellipse(4, 10, 22, 9, 0, 0, Math.PI * 2)
-  ctx.fill()
+  ctx.ellipse(x, y, Math.max(0.4, rx), Math.max(0.4, ry), rot, 0, Math.PI * 2)
+  fillStroke(ctx, fill, INK, width)
+}
+
+function triEar(ctx: Ctx, x: number, y: number, fur: string, s = 1) {
   ctx.beginPath()
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2 + Math.PI / 8
-    const px = Math.cos(a) * 17
-    const py = Math.sin(a) * 17
-    if (i === 0) ctx.moveTo(px, py)
-    else ctx.lineTo(px, py)
-  }
+  ctx.moveTo(x - 3.1 * s, y + 2 * s)
+  ctx.lineTo(x, y - 7 * s)
+  ctx.lineTo(x + 3.2 * s, y + 2 * s)
   ctx.closePath()
-  fillStroke(ctx, '#6a645c', '#2a241c', 3)
-  ctx.fillStyle = tier === 2 ? '#e7c27a' : tier === 1 ? '#c9a56a' : fill
-  ctx.fillRect(-9, -9, 18, 18)
-  ctx.strokeStyle = '#2a241c'
-  ctx.lineWidth = 2
-  ctx.strokeRect(-9, -9, 18, 18)
-  ctx.fillStyle = '#efe6d4'
-  for (const [x, y] of [[-12, -12], [12, -12], [-12, 12], [12, 12]] as const) {
+  fillStroke(ctx, fur, INK, 1.25)
+  ctx.beginPath()
+  ctx.moveTo(x - 1.3 * s, y + 0.8 * s)
+  ctx.lineTo(x, y - 3 * s)
+  ctx.lineTo(x + 1.3 * s, y + 0.8 * s)
+  ctx.closePath()
+  ctx.fillStyle = '#f4a3b8'
+  ctx.fill()
+}
+
+function whiskers(ctx: Ctx, x: number, y: number) {
+  ink(ctx, 0.7)
+  ctx.beginPath()
+  ctx.moveTo(x, y)
+  ctx.lineTo(x + 7, y - 1.4)
+  ctx.moveTo(x, y + 1.2)
+  ctx.lineTo(x + 7, y + 1.4)
+  ctx.stroke()
+}
+
+function face(ctx: Ctx, x: number, y: number, fur: string, flash: number, look: 'mad' | 'smug' | 'ok' = 'mad') {
+  const coat = flash > 0 ? mix(fur, '#ffffff', 0.72) : fur
+  triEar(ctx, x - 3.6, y - 3.6, coat, 0.95)
+  triEar(ctx, x + 3.6, y - 3.6, coat, 0.95)
+  blob(ctx, x, y, 6.2, 5.5, coat, 0, 1.45)
+  blob(ctx, x + 2.2, y + 1.5, 2.7, 1.9, mix(coat, '#fff6ee', 0.7), 0.15, 1)
+  ctx.beginPath()
+  if (look === 'smug') ctx.ellipse(x + 0.2, y - 0.5, 2.15, 1.05, -0.25, 0, Math.PI * 2)
+  else ctx.ellipse(x + 0.5, y - 0.9, 2.05, 2.35, 0, 0, Math.PI * 2)
+  ctx.fillStyle = '#fffaf2'
+  ctx.fill()
+  ink(ctx, 1)
+  ctx.stroke()
+  if (look !== 'smug') {
+    ctx.fillStyle = look === 'mad' ? '#b4232c' : '#24170f'
     ctx.beginPath()
-    ctx.arc(x, y, 1.6, 0, Math.PI * 2)
+    ctx.arc(x + 1.15, y - 0.55, 1.05, 0, Math.PI * 2)
     ctx.fill()
+    ctx.fillStyle = '#fff'
+    ctx.beginPath()
+    ctx.arc(x + 1.5, y - 1, 0.4, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  ctx.fillStyle = '#e48aa0'
+  ctx.beginPath()
+  ctx.ellipse(x + 3.3, y + 1.15, 0.95, 0.65, 0, 0, Math.PI * 2)
+  ctx.fill()
+  whiskers(ctx, x + 4, y + 0.6)
+}
+
+function tail(ctx: Ctx, fur: string, wag: number) {
+  ctx.beginPath()
+  ctx.moveTo(-6, 1)
+  ctx.quadraticCurveTo(-14, -1 + wag, -11, -10 + wag)
+  ctx.strokeStyle = fur
+  ctx.lineWidth = 3.1
+  ctx.lineCap = 'round'
+  ctx.stroke()
+  ink(ctx, 1.15)
+  ctx.stroke()
+}
+
+function legs(ctx: Ctx, fur: string, step: number) {
+  for (const [x, dir] of [[-6, 1], [-2, -1], [4, 1], [8, -1]] as const) {
+    ctx.beginPath()
+    ctx.moveTo(x, 2)
+    ctx.lineTo(x + step * dir, 8)
+    ctx.strokeStyle = fur
+    ctx.lineWidth = 2.5
+    ctx.lineCap = 'round'
+    ctx.stroke()
+    ink(ctx, 1.05)
+    ctx.stroke()
   }
 }
 
-function barrel(ctx: Ctx, length: number, height: number, color: string, trim: string) {
+function groundShadow(ctx: Ctx, rx = 11) {
+  ctx.fillStyle = 'rgba(36, 24, 12, 0.28)'
+  ctx.beginPath()
+  ctx.ellipse(1, 7, rx, 3.2, 0, 0, Math.PI * 2)
+  ctx.fill()
+}
+
+function standCat(ctx: Ctx, fur: string, flash: number, time: number, look: 'mad' | 'smug' | 'ok', pace = 14) {
+  const coat = flash > 0 ? mix(fur, '#ffffff', 0.7) : fur
+  const step = Math.sin(time * pace)
+  tail(ctx, coat, step * 1.6)
+  blob(ctx, 0, 1, 9.2, 5.2, coat)
+  legs(ctx, coat, step * 2.2)
+  face(ctx, 6.5, -4.5, fur, flash, look)
+}
+
+function wheel(ctx: Ctx, x: number, y: number, r: number, time: number) {
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.rotate(time * 10)
+  blob(ctx, 0, 0, r, r, '#241c14', 0, 1.2)
+  ink(ctx, 1)
+  ctx.beginPath()
+  ctx.moveTo(-r + 1, 0)
+  ctx.lineTo(r - 1, 0)
+  ctx.moveTo(0, -r + 1)
+  ctx.lineTo(0, r - 1)
+  ctx.stroke()
+  ctx.restore()
+}
+
+function ratCrew(ctx: Ctx) {
+  triEar(ctx, -4.5, -10, '#d29a72', 0.85)
+  triEar(ctx, 4.5, -10, '#d29a72', 0.85)
+  blob(ctx, 0, -6.5, 5.2, 4.2, '#d29a72', 0, 1.35)
+  ctx.fillStyle = '#24170f'
+  ctx.beginPath()
+  ctx.arc(-1.4, -7, 0.85, 0, Math.PI * 2)
+  ctx.arc(1.6, -7, 0.85, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.fillStyle = '#e48aa0'
+  ctx.beginPath()
+  ctx.ellipse(3.2, -5.2, 1.3, 0.8, 0.2, 0, Math.PI * 2)
+  ctx.fill()
+}
+
+function stump(ctx: Ctx, tier: 0 | 1 | 2) {
+  groundShadow(ctx, 16)
+  blob(ctx, 0, 5, 15, 6.5, '#6a4328', 0, 1.8)
+  const top = tier === 2 ? '#e7c56a' : tier === 1 ? '#d7a45a' : '#c4844a'
+  blob(ctx, 0, 1, 13, 6, top, 0, 1.7)
+  if (tier > 0) {
+    ctx.strokeStyle = tier === 2 ? '#fff1c0' : '#f0d48a'
+    ctx.lineWidth = 1.4
+    ctx.beginPath()
+    ctx.ellipse(0, 1, 8, 3.2, 0, 0, Math.PI * 2)
+    ctx.stroke()
+  }
+}
+
+function cheeseLog(ctx: Ctx, len: number, h: number) {
+  ctx.fillStyle = '#f4c84a'
+  ctx.strokeStyle = INK
+  ctx.lineWidth = 1.5
+  ctx.beginPath()
+  ctx.roundRect(0, -h / 2, len, h, 2)
+  ctx.fill()
+  ctx.stroke()
+  ctx.fillStyle = '#e0a83a'
+  ctx.beginPath()
+  ctx.arc(len * 0.38, -1, 1.5, 0, Math.PI * 2)
+  ctx.arc(len * 0.66, 1.6, 1.1, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.fillStyle = '#6b3e22'
+  ctx.fillRect(len - 3.5, -h / 2 - 1, 4.5, h + 2)
+  ink(ctx, 1.2)
+  ctx.strokeRect(len - 3.5, -h / 2 - 1, 4.5, h + 2)
+}
+
+function muzzle(ctx: Ctx, x: number, color: string, recoil: number) {
+  if (recoil < 0.08) return
+  ctx.save()
+  ctx.globalCompositeOperation = 'lighter'
   ctx.fillStyle = color
-  ctx.fillRect(0, -height / 2, length, height)
-  ctx.fillStyle = trim
-  ctx.fillRect(length - 4, -height / 2 - 1, 4, height + 2)
+  ctx.globalAlpha = Math.min(1, recoil * 2)
+  ctx.beginPath()
+  ctx.arc(x, 0, 4 + recoil * 3, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.restore()
+}
+
+export function paintTowerIcon(canvas: HTMLCanvasElement, kind: TowerId) {
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+  ctx.clearRect(0, 0, canvas.width, canvas.height)
+  ctx.save()
+  ctx.translate(canvas.width / 2, canvas.height * 0.68)
+  const s = Math.min(canvas.width, canvas.height) / 52
+  ctx.scale(s, s)
+  drawTower(ctx, kind, 0, -0.55, 0.4, 0)
+  ctx.restore()
 }
 
 export function drawTower(ctx: Ctx, kind: TowerId, tier: 0 | 1 | 2, angle: number, time: number, recoil = 0) {
   ctx.save()
   if (kind === 'press') {
-    disc(ctx, tier, '#b88858')
-    ctx.fillStyle = '#f2c14a'
+    groundShadow(ctx, 15)
+    blob(ctx, 0, 4, 14, 6, '#6a4328', 0, 1.7)
+    const squeeze = Math.sin(time * 2.4) * 2.2
+    ctx.fillStyle = '#8d5a34'
+    ctx.fillRect(-8, -14, 4, 16)
+    ctx.fillRect(5, -14, 4, 16)
+    ink(ctx, 1.3)
+    ctx.strokeRect(-8, -14, 4, 16)
+    ctx.strokeRect(5, -14, 4, 16)
+    ctx.fillStyle = '#a56b3c'
+    ctx.fillRect(-10, -16 + squeeze, 21, 4)
+    ink(ctx, 1.3)
+    ctx.strokeRect(-10, -16 + squeeze, 21, 4)
+    blob(ctx, 0, 0, 8, 7.2, '#f2c14a', 0, 1.6)
+    ctx.fillStyle = '#e0a83a'
     ctx.beginPath()
-    ctx.arc(0, 0, 9, 0, Math.PI * 2)
+    ctx.arc(-2, -1, 1.5, 0, Math.PI * 2)
+    ctx.arc(2.4, 1.5, 1.2, 0, Math.PI * 2)
     ctx.fill()
-    ctx.strokeStyle = '#c48a28'
-    ctx.lineWidth = 1.5
-    ctx.beginPath()
-    ctx.arc(0, 0, 5, time, time + 1.4)
-    ctx.stroke()
-    ctx.strokeStyle = '#5c3b22'
-    ctx.lineWidth = 3
-    ctx.beginPath()
-    ctx.moveTo(0, -16)
-    ctx.lineTo(0, -6)
-    ctx.stroke()
     ctx.restore()
     return
   }
   if (kind === 'banner') {
-    disc(ctx, tier, '#a07848')
-    ctx.strokeStyle = '#5c3b22'
-    ctx.lineWidth = 3
+    groundShadow(ctx, 12)
+    ratCrew(ctx)
+    stump(ctx, tier)
+    ink(ctx, 2.2)
     ctx.beginPath()
-    ctx.moveTo(0, 6)
-    ctx.lineTo(0, -20)
+    ctx.moveTo(0, 2)
+    ctx.lineTo(0, -22)
     ctx.stroke()
-    const wave = Math.sin(time * 3) * 3
-    ctx.fillStyle = tier === 2 ? '#f0d36a' : '#d64545'
+    const wave = Math.sin(time * 3.2) * 2.4
     ctx.beginPath()
-    ctx.moveTo(0, -20)
-    ctx.lineTo(16, -14 + wave)
-    ctx.lineTo(0, -6)
-    ctx.fill()
+    ctx.moveTo(0, -21)
+    ctx.quadraticCurveTo(10, -16 + wave, 16, -12 + wave)
+    ctx.quadraticCurveTo(10, -8 + wave, 0, -6)
+    ctx.closePath()
+    fillStroke(ctx, tier === 2 ? '#f0d36a' : '#d64545', INK, 1.4)
+    ctx.beginPath()
+    ctx.moveTo(5, -15 + wave * 0.4)
+    ctx.lineTo(9, -12 + wave * 0.3)
+    ctx.lineTo(5, -9 + wave * 0.2)
+    ctx.closePath()
     ctx.fillStyle = '#f2c14a'
-    ctx.beginPath()
-    ctx.moveTo(6, -16 + wave * 0.4)
-    ctx.lineTo(10, -12)
-    ctx.lineTo(6, -10)
     ctx.fill()
     ctx.restore()
     return
   }
-  const base =
-    kind === 'gatling' ? '#5c4636'
-    : kind === 'flak' ? '#3e4a38'
-    : kind === 'sam' ? '#4a4038'
-    : kind === 'sniper' ? '#6a5648'
-    : kind === 'frost' ? '#d5e4ee'
-    : '#b88858'
-  disc(ctx, tier, base)
+  ratCrew(ctx)
+  stump(ctx, tier)
   ctx.save()
   ctx.rotate(angle)
-  ctx.translate(-recoil * 3.5, 0)
-  const trim = tier === 2 ? '#ffe7a8' : tier === 1 ? '#e7c27a' : '#c8b49a'
+  ctx.translate(-recoil * 4.5, 0)
+  const trim = tier === 2 ? '#fff1c4' : tier === 1 ? '#f0d48a' : '#c9b49a'
   if (kind === 'crumb') {
-    barrel(ctx, 26 + tier * 4, 9, '#6e4a2c', trim)
-    if (tier > 0) barrel(ctx, 14 + tier * 2, 4, '#8a5a32', trim)
-    ctx.fillStyle = '#2a1c12'
-    ctx.beginPath()
-    ctx.arc(18 + tier * 3, 0, 3.2, 0, Math.PI * 2)
-    ctx.fill()
+    cheeseLog(ctx, 22 + tier * 3, 8)
+    muzzle(ctx, 24 + tier * 3, '#ffe7a0', recoil)
   } else if (kind === 'gatling') {
-    const barrels = 2 + tier
-    ctx.fillStyle = '#2c241c'
-    for (let i = 0; i < barrels; i++) {
-      const y = (i - (barrels - 1) / 2) * 3.1
-      ctx.fillRect(2, y - 1.3, 24 + tier * 2, 2.6)
+    const n = 3 + tier
+    for (let i = 0; i < n; i++) {
+      const y = (i - (n - 1) / 2) * 2.5
+      ctx.fillStyle = '#3a2c22'
+      ctx.fillRect(2, y - 0.7, 20 + tier, 1.5)
     }
     ctx.fillStyle = trim
-    ctx.fillRect(14, -6, 3, 12)
+    ctx.fillRect(12, -5, 3, 10)
+    muzzle(ctx, 22 + tier, '#fff1c2', recoil)
   } else if (kind === 'mortar') {
-    ctx.rotate(-0.9)
-    ctx.fillStyle = '#3e4634'
-    ctx.fillRect(-4, -7, 22 + tier * 3, 14)
-    ctx.fillStyle = trim
-    ctx.fillRect(10, -7, 4, 14)
+    ctx.rotate(-0.85)
+    ctx.fillStyle = '#6a8f4a'
+    ctx.beginPath()
+    ctx.roundRect(-2, -6, 20 + tier * 2, 12, 3)
+    ctx.fill()
+    ink(ctx, 1.5)
+    ctx.stroke()
     ctx.fillStyle = '#1c1810'
     ctx.beginPath()
-    ctx.ellipse(18 + tier * 3, 0, 6, 7, 0, 0, Math.PI * 2)
+    ctx.ellipse(18 + tier * 2, 0, 5, 5.5, 0, 0, Math.PI * 2)
     ctx.fill()
+    ctx.fillStyle = '#f2c14a'
+    ctx.beginPath()
+    ctx.arc(8, 0, 2.2, 0, Math.PI * 2)
+    ctx.fill()
+    muzzle(ctx, 20 + tier * 2, '#ffe7a0', recoil)
   } else if (kind === 'sniper') {
-    ctx.strokeStyle = '#3a2e26'
+    ctx.strokeStyle = '#5c3b22'
     ctx.lineWidth = 2
     ctx.beginPath()
-    ctx.moveTo(-10, 10)
-    ctx.lineTo(0, 0)
-    ctx.lineTo(10, 10)
+    ctx.moveTo(-8, 8)
+    ctx.lineTo(2, 1)
+    ctx.lineTo(8, 8)
     ctx.stroke()
-    barrel(ctx, 38 + tier * 4, 4, '#4a3a30', trim)
+    ctx.fillStyle = '#6b4a32'
+    ctx.fillRect(0, -2, 34 + tier * 3, 4)
+    ink(ctx, 1.3)
+    ctx.strokeRect(0, -2, 34 + tier * 3, 4)
     ctx.fillStyle = '#d7dee8'
-    ctx.fillRect(12, -6, 7, 3)
-    if (tier === 2) ctx.fillRect(8, 3, 8, 2)
+    ctx.fillRect(10, -5, 7, 3)
+    muzzle(ctx, 36 + tier * 3, '#fffaf0', recoil)
   } else if (kind === 'flak') {
     const guns = tier === 2 ? 2 : 1
     for (let i = 0; i < guns; i++) {
       ctx.save()
-      ctx.translate(0, i === 0 ? -3 : 3)
-      ctx.rotate(i === 0 ? -0.5 : 0.15)
-      barrel(ctx, 16 + tier * 2, 5, '#2e3828', trim)
+      ctx.translate(0, i === 0 ? -2 : 2)
+      ctx.rotate(i === 0 ? -0.45 : 0.2)
+      ctx.fillStyle = '#3e4a38'
+      ctx.fillRect(2, -2.2, 14 + tier * 2, 4.4)
+      ink(ctx, 1.3)
+      ctx.strokeRect(2, -2.2, 14 + tier * 2, 4.4)
       ctx.restore()
     }
-    ctx.fillStyle = '#c9a24a'
-    ctx.beginPath()
-    ctx.arc(0, 0, 4, 0, Math.PI * 2)
-    ctx.fill()
+    blob(ctx, 0, 0, 3.4, 3.4, '#f0d36a', 0, 1.2)
+    muzzle(ctx, 16, '#ffe7a0', recoil)
   } else if (kind === 'sam') {
     const tubes = 1 + tier
     for (let i = 0; i < tubes; i++) {
       const y = (i - (tubes - 1) / 2) * 5
-      ctx.fillStyle = '#2a2622'
-      ctx.fillRect(2, y - 2, 16, 4)
-      ctx.fillStyle = '#f4f0e6'
+      ctx.fillStyle = '#5c4636'
+      ctx.fillRect(2, y - 1.8, 14, 3.6)
+      ink(ctx, 1.1)
+      ctx.strokeRect(2, y - 1.8, 14, 3.6)
       ctx.beginPath()
-      ctx.moveTo(16, y - 2)
+      ctx.moveTo(16, y - 2.4)
       ctx.lineTo(22, y)
-      ctx.lineTo(16, y + 2)
-      ctx.fill()
+      ctx.lineTo(16, y + 2.4)
+      ctx.closePath()
+      fillStroke(ctx, '#f2c14a', INK, 1.1)
     }
-    ctx.fillStyle = trim
-    ctx.fillRect(-2, -8, 4, 16)
-  }
-  ctx.restore()
-  if (kind === 'frost') {
-    ctx.fillStyle = '#8fd4ee'
-    const nozzles = 3 + tier
-    for (let i = 0; i < nozzles; i++) {
-      const a = angle + (i - (nozzles - 1) / 2) * 0.35
-      ctx.beginPath()
-      ctx.moveTo(Math.cos(a) * 4, Math.sin(a) * 4)
-      ctx.lineTo(Math.cos(a) * (14 + tier * 2), Math.sin(a) * (14 + tier * 2))
-      ctx.lineTo(Math.cos(a + 0.4) * 6, Math.sin(a + 0.4) * 6)
-      ctx.fill()
-    }
-    ctx.fillStyle = '#f7fbff'
+    muzzle(ctx, 18, '#ffe7a0', recoil)
+  } else if (kind === 'frost') {
+    ctx.fillStyle = '#e7f6fb'
     ctx.beginPath()
-    ctx.arc(0, 0, 5, 0, Math.PI * 2)
+    ctx.roundRect(2, -3.2, 16 + tier * 2, 6.4, 2)
     ctx.fill()
-    ctx.strokeStyle = `rgba(220, 245, 255, ${0.35 + Math.sin(time * 6) * 0.2})`
-    ctx.lineWidth = 2
-    ctx.beginPath()
-    ctx.arc(0, 0, 12 + tier * 2, time, time + 1.2)
+    ink(ctx, 1.3)
     ctx.stroke()
+    ctx.fillStyle = '#7dcea0'
+    ctx.beginPath()
+    ctx.ellipse(8, -3, 3.2, 1.6, -0.4, 0, Math.PI * 2)
+    ctx.fill()
+    ink(ctx, 1)
+    ctx.stroke()
+    ctx.strokeStyle = `rgba(210, 245, 255, ${0.45 + Math.sin(time * 6) * 0.25})`
+    ctx.lineWidth = 1.6
+    ctx.beginPath()
+    ctx.arc(0, 0, 11 + tier, time, time + 1.3)
+    ctx.stroke()
+    muzzle(ctx, 18 + tier * 2, '#e7f7ff', recoil)
   }
   ctx.restore()
+  ctx.restore()
+}
+
+function crown(ctx: Ctx) {
+  ctx.fillStyle = '#f0d36a'
+  ctx.beginPath()
+  ctx.moveTo(-5, -12)
+  ctx.lineTo(-3, -17)
+  ctx.lineTo(-1, -12)
+  ctx.lineTo(1, -17)
+  ctx.lineTo(3, -12)
+  ctx.lineTo(5, -17)
+  ctx.lineTo(6, -11)
+  ctx.lineTo(-6, -11)
+  ctx.closePath()
+  fillStroke(ctx, '#f0d36a', INK, 1.1)
 }
 
 export function drawCatUnit(
@@ -796,267 +982,176 @@ export function drawCatUnit(
   maxShield: number,
 ) {
   const def = ENEMIES[kind]
-  const body = flash > 0 ? mix(def.tint, '#ffffff', 0.7) : def.tint
+  const fur = def.tint
   const accent = def.accent
-  ctx.save()
-  ctx.scale(def.boss ? 1.85 : 1.15, def.boss ? 1.85 : 1.15)
   const rig = def.rig
+  ctx.save()
+  if (def.boss) {
+    ctx.scale(1.18, 1.18)
+    ctx.beginPath()
+    ctx.moveTo(-4, -2)
+    ctx.quadraticCurveTo(-16, 4, -6, 10)
+    ctx.lineTo(-1, 2)
+    ctx.closePath()
+    fillStroke(ctx, accent, INK, 1.2)
+  }
+  if (!def.flying) groundShadow(ctx, rig === 'mech' || rig === 'tank' ? 14 : 11)
+
   if (rig === 'foot') {
-    const step = Math.sin(time * 14) * 3
-    ctx.fillStyle = body
-    ctx.fillRect(-4, -6, 10, 8)
-    ctx.fillRect(-6, 2, 3, 6 + step)
-    ctx.fillRect(3, 2, 3, 6 - step)
-    ears(ctx, 2, -6, body)
-    ctx.fillStyle = accent
-    ctx.fillRect(6, -2, 8, 2)
-    ctx.fillStyle = '#2a1d14'
-    ctx.fillRect(4, -4, 2, 2)
+    if (kind === 'runner') ctx.rotate(-0.18)
+    standCat(ctx, fur, flash, time, 'mad', kind === 'runner' ? 18 : kind === 'swarm' ? 16 : 12)
   } else if (rig === 'buggy') {
-    ctx.fillStyle = body
+    wheel(ctx, -8, 6, 3.6, time)
+    wheel(ctx, 8, 6, 3.6, time)
     ctx.beginPath()
-    ctx.roundRect(-12, -6, 24, 10, 3)
+    ctx.moveTo(-11, 1)
+    ctx.quadraticCurveTo(-12, 8, 0, 8)
+    ctx.quadraticCurveTo(12, 8, 11, 1)
+    ctx.closePath()
+    fillStroke(ctx, '#a56b3c', INK, 1.4)
+    ctx.fillStyle = '#f2c14a'
+    ctx.beginPath()
+    ctx.arc(-4, 4, 1.3, 0, Math.PI * 2)
     ctx.fill()
-    ctx.fillStyle = accent
-    ctx.fillRect(-4, -10, 10, 5)
-    ears(ctx, -2, -10, body)
-    wheel(ctx, -7, 5, 4, time)
-    wheel(ctx, 7, 5, 4, time)
-    ctx.fillStyle = '#fff6c8'
-    ctx.fillRect(10, -3, 3, 2)
-    smoke(ctx, -12, -2, time)
+    face(ctx, 1, -3, fur, flash, 'smug')
+    tail(ctx, flash > 0 ? '#fff' : fur, Math.sin(time * 8))
   } else if (rig === 'car') {
-    ctx.fillStyle = '#8d99a6'
-    ctx.fillRect(-16, -4, 32, 10)
-    ctx.fillStyle = body
-    ctx.fillRect(-8, -10, 16, 7)
-    ctx.fillStyle = accent
-    ctx.fillRect(-14, -2, 6, 4)
-    ctx.fillRect(8, -2, 6, 4)
-    ears(ctx, -4, -10, body)
-    wheel(ctx, -10, 7, 4.2, time)
-    wheel(ctx, 10, 7, 4.2, time)
-    ctx.save()
-    ctx.translate(4, -8)
-    ctx.rotate(Math.sin(time * 2) * 0.4)
-    ctx.fillStyle = '#3a424c'
-    ctx.fillRect(0, -2, 12, 4)
-    ctx.restore()
-    ctx.fillStyle = '#fff2a8'
-    ctx.fillRect(14, -2, 3, 2)
-  } else if (rig === 'tank') {
-    ctx.fillStyle = '#3a342c'
-    ctx.fillRect(-16, 2, 32, 7)
-    const shift = (time * 20) % 6
-    ctx.strokeStyle = '#c8b49a'
-    ctx.lineWidth = 1
-    for (let x = -14 + shift; x < 14; x += 6) {
-      ctx.beginPath()
-      ctx.moveTo(x, 3)
-      ctx.lineTo(x, 8)
-      ctx.stroke()
-    }
-    ctx.fillStyle = body
-    ctx.fillRect(-10, -6, 20, 9)
-    ctx.fillStyle = accent
-    ctx.fillRect(-8, -5, 16, 2)
-    ctx.save()
-    ctx.translate(2, -4)
-    ctx.rotate(Math.sin(time) * 0.3)
-    ctx.fillStyle = '#2c2824'
-    ctx.fillRect(0, -2.5, 16, 5)
-    ctx.restore()
-    smoke(ctx, -16, 0, time)
-    ears(ctx, -6, -6, body)
+    standCat(ctx, fur, flash, time, 'mad', 9)
+    blob(ctx, 6.5, -8, 6.4, 3.2, '#9aa6b2', 0, 1.3)
+    ctx.fillStyle = '#d5dde6'
+    ctx.fillRect(4.2, -8.6, 2.2, 2.4)
   } else if (rig === 'truck') {
-    ctx.fillStyle = body
-    ctx.fillRect(-6, -5, 12, 8)
-    ctx.fillStyle = '#f7f4ee'
-    ctx.fillRect(-18, -8, 14, 12)
+    standCat(ctx, fur, flash, time, 'ok', 10)
+    blob(ctx, -2, 2, 5, 4, '#f7f4ee', 0, 1.3)
     ctx.fillStyle = '#d64545'
-    ctx.fillRect(-14, -4, 6, 2)
-    ctx.fillRect(-12, -6, 2, 6)
-    wheel(ctx, -12, 6, 3.6, time)
-    wheel(ctx, 4, 6, 3.6, time)
-    ears(ctx, -2, -5, body)
-  } else if (rig === 'walker' || rig === 'mech') {
-    const step = Math.sin(time * 8)
-    ctx.strokeStyle = '#3a342c'
-    ctx.lineWidth = rig === 'mech' ? 4 : 3
-    ctx.beginPath()
-    ctx.moveTo(-4, 0)
-    ctx.lineTo(-8, 8 + step * 4)
-    ctx.moveTo(4, 0)
-    ctx.lineTo(8, 8 - step * 4)
-    ctx.stroke()
-    ctx.fillStyle = body
-    ctx.fillRect(rig === 'mech' ? -12 : -8, -10, rig === 'mech' ? 24 : 16, 12)
-    ctx.fillStyle = accent
-    ctx.fillRect(-6, -8, 8, 3)
-    ears(ctx, -2, -10, body)
-    ctx.fillStyle = '#2c2824'
-    ctx.fillRect(6, -4, rig === 'mech' ? 14 : 10, 3)
-    if (rig === 'mech') smoke(ctx, -12, -8, time)
-  } else if (rig === 'plane') {
-    ctx.fillStyle = body
-    ctx.beginPath()
-    ctx.ellipse(0, 0, 16, 5, 0, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.fillStyle = accent
-    ctx.beginPath()
-    ctx.moveTo(-2, 0)
-    ctx.lineTo(-14, -12)
-    ctx.lineTo(2, 0)
-    ctx.lineTo(-14, 12)
-    ctx.fill()
-    ctx.save()
-    ctx.translate(14, 0)
-    ctx.rotate(time * 24)
-    ctx.strokeStyle = '#2a1d14'
+    ctx.fillRect(-3.2, -1, 2.2, 5)
+    ctx.fillRect(-4.6, 0.6, 5, 1.6)
+  } else if (rig === 'tank') {
+    standCat(ctx, fur, flash, time, 'mad', 8)
+    blob(ctx, 12, 0, 6.2, 6.2, mix(accent, '#d7eef8', 0.55), 0, 1.4)
+    ctx.strokeStyle = '#8fd4ee'
     ctx.lineWidth = 1.4
     ctx.beginPath()
-    ctx.moveTo(-6, 0)
-    ctx.lineTo(6, 0)
-    ctx.moveTo(0, -6)
-    ctx.lineTo(0, 6)
+    ctx.arc(12, 0, 3.2, 0, Math.PI * 2)
     ctx.stroke()
-    ctx.restore()
-  } else if (rig === 'jet') {
-    ctx.fillStyle = body
+  } else if (rig === 'walker') {
+    const step = Math.sin(time * 8)
+    const coat = flash > 0 ? mix(fur, '#ffffff', 0.7) : fur
+    ink(ctx, 2.4)
     ctx.beginPath()
-    ctx.moveTo(16, 0)
-    ctx.lineTo(-12, -4)
-    ctx.lineTo(-8, 0)
-    ctx.lineTo(-12, 4)
-    ctx.fill()
+    ctx.moveTo(-2, 2)
+    ctx.lineTo(-6, 13 + step * 2)
+    ctx.moveTo(5, 2)
+    ctx.lineTo(9, 13 - step * 2)
+    ctx.stroke()
+    tail(ctx, coat, step)
+    blob(ctx, 1, -1, 8, 5, coat)
+    face(ctx, 6, -6, fur, flash, 'mad')
+  } else if (rig === 'mech') {
+    const coat = flash > 0 ? mix(fur, '#ffffff', 0.7) : fur
+    blob(ctx, 0, 2, 11, 7.2, mix(coat, '#4a4038', 0.45), 0, 1.7)
     ctx.fillStyle = accent
+    ctx.fillRect(-7, 0, 9, 2.4)
+    ink(ctx, 1.2)
+    ctx.strokeRect(-7, 0, 9, 2.4)
+    face(ctx, 1, -5, fur, flash, 'mad')
+    ctx.fillStyle = '#3a342c'
+    ctx.beginPath()
+    ctx.roundRect(8, -2.2, 9, 4, 1)
+    ctx.fill()
+    ink(ctx, 1.2)
+    ctx.stroke()
+  } else if (rig === 'plane') {
+    const flap = Math.sin(time * 10) * 3
+    ctx.beginPath()
+    ctx.moveTo(4, 0)
+    ctx.lineTo(-12, -9 - flap)
+    ctx.lineTo(-2, 0)
+    ctx.lineTo(-12, 9 + flap)
+    ctx.closePath()
+    fillStroke(ctx, '#f7f1e4', INK, 1.3)
+    face(ctx, 6, -1, fur, flash, 'smug')
+    tail(ctx, fur, flap)
+  } else if (rig === 'jet') {
+    ctx.beginPath()
+    ctx.moveTo(12, 0)
+    ctx.lineTo(-8, -3.5)
+    ctx.lineTo(-4, 0)
+    ctx.lineTo(-8, 3.5)
+    ctx.closePath()
+    fillStroke(ctx, fur, INK, 1.4)
     ctx.beginPath()
     ctx.moveTo(2, 0)
-    ctx.lineTo(-10, -11)
-    ctx.lineTo(-4, 0)
-    ctx.lineTo(-10, 11)
-    ctx.fill()
-    ctx.fillStyle = `rgba(255, 140, 60, ${0.45 + Math.sin(time * 30) * 0.3})`
+    ctx.lineTo(-6, -8)
+    ctx.lineTo(-1, 0)
+    ctx.lineTo(-6, 8)
+    ctx.closePath()
+    fillStroke(ctx, accent, INK, 1.2)
+    const burn = 0.45 + Math.sin(time * 28) * 0.35
+    ctx.fillStyle = `rgba(255, 150, 70, ${burn})`
     ctx.beginPath()
-    ctx.moveTo(-12, -2)
-    ctx.lineTo(-20, 0)
-    ctx.lineTo(-12, 2)
+    ctx.moveTo(-8, -1.5)
+    ctx.lineTo(-16 - burn * 6, 0)
+    ctx.lineTo(-8, 1.5)
     ctx.fill()
+    face(ctx, 6, -1, fur, flash, 'mad')
   } else if (rig === 'bomber') {
-    ctx.fillStyle = body
+    blob(ctx, 0, 1, 8, 5, '#f2c14a', 0, 1.4)
+    ctx.fillStyle = '#e0a83a'
     ctx.beginPath()
-    ctx.ellipse(0, 0, 18, 7, 0, 0, Math.PI * 2)
+    ctx.arc(-2, 0, 1.2, 0, Math.PI * 2)
+    ctx.arc(3, 2, 1, 0, Math.PI * 2)
     ctx.fill()
-    ctx.fillStyle = accent
-    ctx.fillRect(-8, -3, 16, 4)
-    ctx.fillRect(-14, -2, 6, 8)
-    ctx.fillRect(6, -2, 6, 8)
-    ctx.save()
-    ctx.translate(-11, 6)
-    ctx.rotate(time * 18)
-    ctx.strokeStyle = '#2a1d14'
     ctx.beginPath()
-    ctx.moveTo(-4, 0)
-    ctx.lineTo(4, 0)
-    ctx.stroke()
-    ctx.restore()
-    ctx.fillStyle = '#3a342c'
-    ctx.fillRect(-2, 5, 4, 4)
+    ctx.moveTo(0, 0)
+    ctx.lineTo(-14, -7)
+    ctx.lineTo(-6, 0)
+    ctx.lineTo(-14, 7)
+    ctx.closePath()
+    fillStroke(ctx, '#f7f1e4', INK, 1.2)
+    face(ctx, 6, -3, fur, flash, 'smug')
   } else if (rig === 'gyro') {
-    ctx.fillStyle = body
-    ctx.beginPath()
-    ctx.ellipse(0, 2, 12, 6, 0, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.strokeStyle = '#2a1d14'
-    ctx.lineWidth = 2
-    ctx.beginPath()
-    ctx.moveTo(-8, 2)
-    ctx.lineTo(-16, 4)
-    ctx.stroke()
+    blob(ctx, 0, 2, 7, 4.5, fur, 0, 1.4)
+    face(ctx, 2, -2, fur, flash, 'ok')
     ctx.save()
-    ctx.translate(0, -6)
-    ctx.rotate(time * 16)
-    ctx.strokeStyle = 'rgba(40,40,40,0.8)'
-    ctx.lineWidth = 2
+    ctx.translate(0, -10)
+    ctx.rotate(time * 14)
+    ink(ctx, 1.6)
     ctx.beginPath()
-    ctx.moveTo(-16, 0)
-    ctx.lineTo(16, 0)
+    ctx.moveTo(-12, 0)
+    ctx.lineTo(12, 0)
+    ctx.moveTo(0, -3)
+    ctx.lineTo(0, 3)
     ctx.stroke()
     ctx.restore()
-    ears(ctx, -2, -2, body)
-  } else if (rig === 'balloon') {
-    ctx.strokeStyle = '#6b4328'
+    ink(ctx, 1.4)
     ctx.beginPath()
-    ctx.moveTo(0, 8)
-    ctx.lineTo(0, -2)
+    ctx.moveTo(0, -4)
+    ctx.lineTo(0, -10)
     ctx.stroke()
-    ctx.fillStyle = body
+  } else if (rig === 'balloon') {
+    const bob = Math.sin(time * 2) * 1.5
+    ink(ctx, 1)
     ctx.beginPath()
-    ctx.ellipse(0, -8, 10, 13, 0, 0, Math.PI * 2)
-    ctx.fill()
+    ctx.moveTo(0, 6)
+    ctx.lineTo(0, -2 + bob)
+    ctx.stroke()
+    blob(ctx, 0, -8 + bob, 8, 9, fur, 0, 1.4)
     ctx.fillStyle = accent
-    ctx.fillRect(-6, -10, 12, 3)
-    ctx.fillStyle = '#8d6b4a'
-    ctx.fillRect(-5, 8, 10, 5)
-    ears(ctx, -2, 8, '#c48a52')
+    ctx.fillRect(-5, -9 + bob, 10, 2.4)
+    blob(ctx, 0, 7, 5, 3, '#8d6b4a', 0, 1.2)
+    face(ctx, 0, 6, '#c9956a', flash, 'ok')
   }
-  if (def.boss) {
-    ctx.fillStyle = '#f0d36a'
-    ctx.beginPath()
-    ctx.moveTo(-4, -14)
-    ctx.lineTo(-2, -20)
-    ctx.lineTo(0, -14)
-    ctx.lineTo(2, -20)
-    ctx.lineTo(4, -14)
-    ctx.fill()
-  }
+
+  if (def.boss) crown(ctx)
   if (maxShield > 0 && shield > 0) {
-    ctx.strokeStyle = `rgba(150, 220, 255, ${0.35 + (shield / maxShield) * 0.5})`
+    ctx.strokeStyle = `rgba(150, 220, 255, ${0.35 + (shield / maxShield) * 0.55})`
     ctx.lineWidth = 2
     ctx.beginPath()
-    ctx.arc(0, 0, 16, 0, Math.PI * 2)
+    ctx.arc(2, 0, 14, 0, Math.PI * 2)
     ctx.stroke()
   }
   ctx.restore()
-}
-
-function wheel(ctx: Ctx, x: number, y: number, r: number, time: number) {
-  ctx.save()
-  ctx.translate(x, y)
-  ctx.rotate(time * 10)
-  ctx.fillStyle = '#241c14'
-  ctx.beginPath()
-  ctx.arc(0, 0, r, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.strokeStyle = '#d9cbb8'
-  ctx.lineWidth = 1.2
-  ctx.beginPath()
-  ctx.moveTo(-r + 1, 0)
-  ctx.lineTo(r - 1, 0)
-  ctx.moveTo(0, -r + 1)
-  ctx.lineTo(0, r - 1)
-  ctx.stroke()
-  ctx.restore()
-}
-
-function smoke(ctx: Ctx, x: number, y: number, time: number) {
-  const puff = (time * 2) % 1
-  ctx.fillStyle = `rgba(90, 90, 90, ${0.35 * (1 - puff)})`
-  ctx.beginPath()
-  ctx.arc(x - 6 - puff * 10, y - puff * 8, 2 + puff * 3, 0, Math.PI * 2)
-  ctx.fill()
-}
-
-function ears(ctx: Ctx, x: number, y: number, color: string) {
-  ctx.fillStyle = color
-  ctx.beginPath()
-  ctx.moveTo(x - 3, y)
-  ctx.lineTo(x - 1, y - 6)
-  ctx.lineTo(x + 1, y)
-  ctx.moveTo(x + 2, y)
-  ctx.lineTo(x + 4, y - 6)
-  ctx.lineTo(x + 6, y)
-  ctx.fill()
 }
 
 export function drawPad(ctx: Ctx, x: number, y: number, mode: 'idle' | 'go' | 'no' | 'hot', pulse: number) {

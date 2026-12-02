@@ -396,10 +396,15 @@ button:focus-visible { outline: 3px solid #fff1c2; outline-offset: 2px; }
 .card.poor { filter: saturate(0.45); }
 
 #pause-layer, #modal, #install, #unlock {
-  display: grid;
-  place-items: center;
   background: rgba(16, 10, 6, 0.45);
   pointer-events: auto;
+}
+#pause-layer { display: grid; place-items: center; }
+#modal, #install, #unlock {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
 }
 .pause-card, .sheet, .result-card, .title-card {
   background: linear-gradient(#fff8ea, #f3e0be);
@@ -539,6 +544,35 @@ button:focus-visible { outline: 3px solid #fff1c2; outline-offset: 2px; }
 .sheet p, .sheet li { font-size: 1.15cqw; line-height: 1.4; }
 .sheet ul { margin: 0.2cqw 0 0.4cqw; padding-left: 1.2cqw; }
 .help-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4cqw 1cqw; }
+@container (max-width: 640px) {
+  .help-grid { grid-template-columns: 1fr; }
+}
+@container (max-width: 520px) {
+  #title {
+    align-items: flex-start;
+    justify-content: center;
+    padding-top: 8px;
+  }
+  #title .title-card {
+    width: calc(100% - 16px);
+    margin: 8px 8px 0;
+    max-height: 46%;
+    overflow: auto;
+  }
+  #title .title-card h1 { font-size: 30px; }
+  #title .tag { font-size: 13px; margin: 4px 0 8px; }
+  .controls { gap: 3px; }
+  .controls button,
+  #call-wave {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
+    padding: 0;
+    font-size: 12px;
+  }
+  #call-wave { width: auto; padding: 0 8px; }
+}
 .keys { display: flex; flex-wrap: wrap; gap: 0.35cqw; }
 kbd {
   background: #2a1c12;
@@ -747,8 +781,8 @@ html.compact #frame {
 html.compact .topbar {
   position: absolute;
   top: var(--safe-t);
-  left: calc(var(--safe-l) + var(--rail));
-  right: calc(var(--safe-r) + var(--rail));
+  left: max(4px, var(--safe-l));
+  right: max(4px, var(--safe-r));
   height: auto;
   padding: 4px 4px 12px;
   display: flex;
@@ -776,7 +810,7 @@ html.compact .waveblock {
   gap: 6px;
 }
 html.compact #level-name { display: none; }
-html.compact #wave-label { font-size: 16px; text-shadow: none; }
+html.compact #wave-label { font-size: 16px; text-shadow: none; flex: none; }
 html.compact #preview {
   min-height: 0;
   flex: 1;
@@ -1007,23 +1041,26 @@ html.touch .keys { display: none; }
 #modal .sheet {
   display: flex;
   flex-direction: column;
-  max-height: calc(100% - 12px);
+  width: min(680px, 100%);
+  max-height: 100%;
+  min-height: 0;
   overflow: hidden;
 }
-#modal-body { overflow: auto; min-height: 0; flex: 1 1 auto; padding-bottom: 12px; }
-#modal-body.can-scroll { padding-bottom: 40px; }
-#modal-body.can-scroll::after {
-  content: '';
-  position: sticky;
-  left: 0;
-  bottom: 0;
-  display: block;
-  height: 22px;
-  margin-top: -22px;
-  background: linear-gradient(transparent, #f3e0be);
-  pointer-events: none;
+#install .sheet, #unlock .sheet {
+  width: min(520px, 100%);
+  max-height: 100%;
+  overflow: auto;
 }
+#modal-body { overflow: auto; min-height: 0; flex: 1 1 auto; padding-bottom: 8px; }
 #modal-close { flex: none; margin-top: 8px; }
+html.compact #modal .sheet,
+html.compact #install .sheet,
+html.compact #unlock .sheet {
+  max-height: 100%;
+  overflow: hidden;
+}
+html.compact #install .sheet,
+html.compact #unlock .sheet { overflow: auto; }
 #armory .levels-head {
   position: sticky;
   top: 0;
@@ -1040,3 +1077,19 @@ html.touch .keys { display: none; }
 #armory #armory-back { position: static; flex: none; }
 #drawer #cards { padding-top: 8px; }
 #skirmish { position: sticky; bottom: 0; z-index: 3; }
+
+@container (max-width: 420px) {
+  #hud .topbar {
+    flex-wrap: wrap;
+    row-gap: 2px;
+    padding-bottom: 4px;
+  }
+  #hud .stats { order: 1; }
+  #hud .controls { order: 2; margin-left: auto; }
+  #hud .waveblock {
+    order: 3;
+    flex: 1 0 100%;
+    min-width: 0;
+  }
+  #hud #preview { flex: 1 1 auto; min-width: 48px; }
+}

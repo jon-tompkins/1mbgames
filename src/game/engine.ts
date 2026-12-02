@@ -21,16 +21,16 @@ import type { AbilityId, Enemy, EnemyId, Match, Shot, Tower, TowerId } from './t
 export const STEP = 1 / 60
 
 const NOTICES: Partial<Record<EnemyId, string>> = {
-  armor: 'Armored cars shrug off weak shots. A rifle ignores a lot of that plate.',
-  swarm: 'Pounce squads come in a crowd. Splash and fast guns thin them out.',
-  flyer: 'Paper planes sail over cannons, mortars, and mint. Flak, missiles, guns, and rifles can see them.',
-  healer: 'Aid trucks mend the cats beside them. A splash catches the whole clump.',
-  shield: 'Tin tanks soak hits in their plates until the plates fail.',
-  walker: 'Walkers stride over ruts. They are armored, but they still use the road.',
-  heavy: 'Heavy mechs are slow and plated. Save the rifle and the mortar for them.',
-  jet: 'Jets are fast and thin. A flak burst or a missile is kinder than hoping.',
-  bomber: 'Bombers are fat in the sky. They ignore the road completely.',
-  balloon: 'Balloons drift. They take a lot of sky-shots and they do not hurry.',
+  armor: 'Iron Toms shrug off weak shots. A rifle ignores a lot of that plate.',
+  swarm: 'Pouncelets come in a crowd. Splash and fast guns thin them out.',
+  flyer: 'Sky moggies sail over cannons, mortars, and mint. Flak, missiles, guns, and rifles can see them.',
+  healer: 'Field nurses mend the cats beside them. A splash catches the whole clump.',
+  shield: 'Buckler cats soak hits until the bubble fails.',
+  walker: 'Stilt cats stride over ruts. They are armored, but they still use the road.',
+  heavy: 'Tin brutes are slow and plated. Save the rifle and the mortar for them.',
+  jet: 'Yarn darts are fast and thin. A flak burst or a missile is kinder than hoping.',
+  bomber: 'Cheddar wings are fat in the sky. They ignore the road completely.',
+  balloon: 'Basket cats drift. They take a lot of sky-shots and they do not hurry.',
 }
 
 export function starCount(lives: number, max: number): number {
