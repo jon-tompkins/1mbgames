@@ -1495,12 +1495,31 @@ function canNativeFullscreen(): boolean {
   return typeof el.requestFullscreen === 'function' || typeof el.webkitRequestFullscreen === 'function'
 }
 
+/** True when the game runs inside another page, such as an embedded viewer. */
+function embedded(): boolean {
+  try {
+    return window.self !== window.top
+  } catch {
+    return true
+  }
+}
+
+/**
+ * Whether the Full button can do something useful here. Embedded, the only
+ * option is real fullscreen, and only if the host page allows it; the
+ * Home Screen advice would point at the host, not the game.
+ */
+function fullscreenUsable(): boolean {
+  if (!embedded()) return true
+  return !isIPhoneSafari() && canNativeFullscreen() && document.fullscreenEnabled === true
+}
+
 function openInstall() {
   show('install', true)
 }
 
 async function toggleFullscreen() {
-  if (isStandalone()) return
+  if (isStandalone() || !fullscreenUsable()) return
   if (isIPhoneSafari() || !canNativeFullscreen()) {
     openInstall()
     return
@@ -1519,15 +1538,16 @@ async function toggleFullscreen() {
     const orientation = window.screen.orientation as ScreenOrientation & { lock?: (mode: string) => Promise<void> }
     await orientation.lock?.('landscape')
   } catch {
-    if (!fullscreenElement()) openInstall()
+    if (!fullscreenElement() && !embedded()) openInstall()
   }
 }
 
 function syncFullscreen() {
   const alone = isStandalone()
   document.documentElement.classList.toggle('standalone', alone)
-  fullBtn.classList.toggle('hidden', alone)
-  titleFull.classList.toggle('hidden', alone)
+  const noFull = alone || !fullscreenUsable()
+  fullBtn.classList.toggle('hidden', noFull)
+  titleFull.classList.toggle('hidden', noFull)
   fullBtn.textContent = fullscreenElement() ? 'Exit' : 'Full'
   if (alone) show('fs-nudge', false)
 }
@@ -1555,7 +1575,7 @@ function dismissNudge() {
 
 function maybeNudge() {
   const blocked = screen !== 'title' || modalOpen || document.getElementById('cutscene')?.classList.contains('hidden') === false
-  if (blocked || aloneNow() || !isIPhoneSafari()) {
+  if (blocked || aloneNow() || embedded() || !isIPhoneSafari()) {
     show('fs-nudge', false)
     return
   }
