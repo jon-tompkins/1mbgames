@@ -1,4 +1,4 @@
-import { buildPath, distToPath, pointAt, samplePath, type Vec } from './geom'
+import { buildPath, distToPath, pointAt, samplePath, sideLane, type Vec } from './geom'
 import type {
   AbilityId,
   Cue,
@@ -46,7 +46,7 @@ export const TOWERS: Record<TowerId, TowerDef> = {
   gatling: {
     id: 'gatling',
     name: 'Gatling',
-    blurb: 'Fast small shots. Hits the road and the sky. Softer on aircraft.',
+    blurb: 'Fast light rounds for swarms. Soft on aircraft and armor.',
     cost: 125,
     air: true,
     ground: true,
@@ -61,7 +61,7 @@ export const TOWERS: Record<TowerId, TowerDef> = {
   mortar: {
     id: 'mortar',
     name: 'Mortar',
-    blurb: 'Slow splash on the road. Cannot see aircraft.',
+    blurb: 'Slow shells. Splashes a clump on the road. Misses aircraft.',
     cost: 165,
     air: false,
     ground: true,
@@ -75,7 +75,7 @@ export const TOWERS: Record<TowerId, TowerDef> = {
   frost: {
     id: 'frost',
     name: 'Cryo',
-    blurb: 'Slows a clump on the road. Aircraft ignore it.',
+    blurb: 'Slows a clump on the road. Little damage. Ignores aircraft.',
     cost: 115,
     air: false,
     ground: true,
@@ -515,8 +515,8 @@ export const ABILITIES: Record<
 > = {
   bomb: {
     name: 'Bomb',
-    blurb: 'Splash damage. Hits ground and air.',
-    cooldown: 36,
+    blurb: 'A small blast. Long cooldown.',
+    cooldown: 64,
   },
   glue: {
     name: 'Glue',
@@ -536,12 +536,12 @@ export const GLUE_RADIUS = 52
 export const GLUE_SLOW = 0.58
 export const GLUE_DPS = 4
 export const GLUE_TIME = 5
-export const BOMB_RADIUS = 64
+export const BOMB_RADIUS = 38
 export const INTERMISSION = 16
 export const SELL_RATE = 0.6
 
 export function bombDamage(levelIndex: number): number {
-  return 64 + levelIndex * 16
+  return 22 + levelIndex * 4
 }
 
 const g = (kind: EnemyId, count: number, every: number, gapAfter = 0.7): WaveGroup => ({
@@ -830,11 +830,40 @@ function generateSlots(def: LevelDef, path: ReturnType<typeof buildPath>): Vec[]
   return out
 }
 
+function airSide(road: ReturnType<typeof buildPath>, slots: Vec[]): number {
+  let pos = 0
+  let neg = 0
+  for (const slot of slots) {
+    const hit = distToPath(road, slot)
+    const p = pointAt(road, hit.along)
+    const nx = Math.cos(p.angle + Math.PI / 2)
+    const ny = Math.sin(p.angle + Math.PI / 2)
+    const side = (slot.x - p.x) * nx + (slot.y - p.y) * ny
+    if (side >= 0) pos++
+    else neg++
+  }
+  return pos >= neg ? 1 : -1
+}
+
+function airCorridor(road: ReturnType<typeof buildPath>, side: number): ReturnType<typeof buildPath> {
+  const lane: Vec[] = []
+  for (let d = 0; d <= road.total; d += 22) {
+    const at = Math.min(road.total, d)
+    const fade = Math.min(at, Math.max(0, road.total - at))
+    const off = (fade >= 90 ? 70 : (70 * fade) / 90) * side
+    lane.push(sideLane(road, at, off))
+  }
+  return buildPath(lane)
+}
+
 export function prepareLevel(def: LevelDef): PreparedLevel {
   const path = buildPath(def.points)
   const slots = generateSlots(def, path)
+  const side = airSide(path, slots)
+  const air = airCorridor(path, side)
   const samples = samplePath(path, 12)
-  return { ...def, path, slots, samples }
+  const airSamples = samplePath(air, 16)
+  return { ...def, path, air, airSamples, airSide: side, slots, samples }
 }
 
 let cache: PreparedLevel[] | null = null

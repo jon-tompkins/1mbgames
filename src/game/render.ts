@@ -342,7 +342,21 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
   tickBits(view.paused ? 0 : view.simDt)
   const compact = document.documentElement.classList.contains('compact')
   const narrow = compact && (document.getElementById('frame')?.clientWidth ?? 999) <= 420
-  const frame = contentFrame(ctx, match, compact ? { l: 64, r: 70, t: narrow ? 88 : 48, b: 12 } : { l: 12, r: 88, t: 8, b: 8 })
+  const tray = document.getElementById('tray')
+  const bar = document.getElementById('play-bar')
+  let bottom = compact ? 76 : 90
+  if (tray && bar) {
+    const trayH = tray.getBoundingClientRect().height
+    if (trayH > 20) {
+      const pad = parseFloat(getComputedStyle(bar).paddingBottom) || 0
+      bottom = Math.ceil(trayH + pad + 4)
+    }
+  }
+  const frame = contentFrame(
+    ctx,
+    match,
+    compact ? { l: 8, r: 64, t: narrow ? 88 : 48, b: bottom } : { l: 12, r: 88, t: 8, b: bottom },
+  )
   playCam = frame
   const jx = shake > 0.2 ? (Math.random() - 0.5) * shake : 0
   const jy = shake > 0.2 ? (Math.random() - 0.5) * shake : 0

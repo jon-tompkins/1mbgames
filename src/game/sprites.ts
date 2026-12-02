@@ -12,7 +12,6 @@ export function spritesLoaded(): boolean {
   return img.complete && img.naturalWidth > 0
 }
 
-const patterns = new Map<string, CanvasPattern | null>()
 const slices = new Map<string, HTMLCanvasElement>()
 
 function sliceOf(name: SpriteName): HTMLCanvasElement | null {
@@ -26,27 +25,6 @@ function sliceOf(name: SpriteName): HTMLCanvasElement | null {
   canvas.getContext('2d')?.drawImage(img, f.x, f.y, f.w, f.h, 0, 0, f.w, f.h)
   slices.set(name, canvas)
   return canvas
-}
-
-function frameCanvas(name: SpriteName): HTMLCanvasElement | null {
-  if (!spritesLoaded()) return null
-  const f = SPRITE_FRAMES[name]
-  const canvas = document.createElement('canvas')
-  canvas.width = f.w
-  canvas.height = f.h
-  canvas.getContext('2d')?.drawImage(img, f.x, f.y, f.w, f.h, 0, 0, f.w, f.h)
-  return canvas
-}
-
-export function terrainPattern(kind: 'tex-grass' | 'tex-road'): CanvasPattern | null {
-  if (!spritesLoaded()) return null
-  const hit = patterns.get(kind)
-  if (hit !== undefined) return hit
-  const canvas = frameCanvas(kind)
-  const ctx = canvas?.getContext('2d')
-  const pattern = canvas && ctx ? ctx.createPattern(canvas, 'repeat') : null
-  patterns.set(kind, pattern)
-  return pattern
 }
 
 export function drawSprite(

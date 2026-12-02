@@ -281,19 +281,19 @@ const FIELD: Record<string, string> = {
   night: '#163238',
 }
 
-const LOADOUT: { id: TowerId; need: number; short: string; role: string }[] = [
-  { id: 'crumb', need: 1, short: 'Cannon', role: 'Ground. Shells along the road' },
-  { id: 'gatling', need: 1, short: 'Gun', role: 'Both. Fast tracers, softer on aircraft' },
-  { id: 'frost', need: 1, short: 'Cryo', role: 'Ground. Slows a clump on the road' },
-  { id: 'mortar', need: 2, short: 'Mortar', role: 'Ground. Arcing splash' },
-  { id: 'flak', need: 2, short: 'Flak', role: 'Air only. Bursts among aircraft' },
-  { id: 'sniper', need: 3, short: 'Rifle', role: 'Both. Long range, softer on aircraft' },
-  { id: 'sam', need: 3, short: 'SAM', role: 'Air only. Homing missiles' },
-  { id: 'press', need: 4, short: 'Supply', role: 'Pays gold on a timer' },
-  { id: 'banner', need: 5, short: 'Banner', role: 'Camp. Buffs nearby towers' },
+const LOADOUT: { id: TowerId; need: number; role: string }[] = [
+  { id: 'crumb', need: 1, role: 'Ground. Shells along the road' },
+  { id: 'gatling', need: 1, role: 'Both. Fast tracers, softer on aircraft' },
+  { id: 'frost', need: 1, role: 'Ground. Slows a clump on the road' },
+  { id: 'mortar', need: 2, role: 'Ground. Arcing splash' },
+  { id: 'flak', need: 2, role: 'Air only. Bursts among aircraft' },
+  { id: 'sniper', need: 3, role: 'Both. Long range, softer on aircraft' },
+  { id: 'sam', need: 3, role: 'Air only. Homing missiles' },
+  { id: 'press', need: 4, role: 'Pays gold on a timer' },
+  { id: 'banner', need: 5, role: 'Camp. Buffs nearby towers' },
 ]
 
-const ABILITY_NEED: Record<AbilityId, number> = { bomb: 1, glue: 2, drum: 3 }
+const ABILITY_NEED: Record<AbilityId, number> = { bomb: 4, glue: 2, drum: 3 }
 
 const UNIT_SPRITE: Record<string, SpriteName> = {
   scout: 'scout', runner: 'scout', swarm: 'scout', armor: 'armor', healer: 'healer',
@@ -379,7 +379,6 @@ function layout() {
     canvas.style.width = '100%'
     canvas.style.height = '100%'
     fitCanvas()
-    placeInfo()
     return
   }
 
@@ -395,7 +394,6 @@ function layout() {
   canvas.style.width = '100%'
   canvas.style.height = '100%'
   fitCanvas()
-  placeInfo()
 }
 
 function show(id: string, on: boolean) {
@@ -572,15 +570,6 @@ function advanceCue() {
   afterCue()
 }
 
-function setDrawer(open: boolean) {
-  must('drawer').classList.toggle('open', open)
-  must('build-tab').classList.toggle('hidden', open)
-  if (open) {
-    must('drawer').scrollTop = 0
-    must('cards').scrollTop = 0
-  }
-}
-
 function startLevel(id: string) {
   bindArmory(save.armory)
   match = createMatch(id)
@@ -601,9 +590,8 @@ function startLevel(id: string) {
     match.noticeUntil = 0
     toastEl.classList.add('hidden')
   }
-  setDrawer(!document.documentElement.classList.contains('compact'))
   if (params.get('shot') !== 'battle' && document.documentElement.classList.contains('compact') && match.level.index === 0) {
-    toast('Drag a tower onto open ground, or tap then tap', 3200)
+    toast('Drag a tower up from the bar, or tap it, then the ground', 3200)
   }
   show('pause-layer', false)
   updateHud()
@@ -880,17 +868,17 @@ function howHtml(): string {
     <div class="help-grid">
       <div>
         <h3>The road</h3>
-        <p>Units follow the road to the base. Each one that arrives costs a life. At zero lives, the road is lost.</p>
+        <p>Ground units follow the tire tracks to the base. Each one that arrives costs a life. At zero lives, the road is lost.</p>
         <h3>Building</h3>
-        <p>Open Build. Drag a tower onto open ground, or tap it, then tap the ground. Not on the road, a tree, or another tower. The ring is its range. Upgrade twice, or sell for 60%.</p>
+        <p>Pick a weapon from the bar at the bottom. Drag it onto open ground, or tap it, then tap the ground. Roads, trees, rocks, and other towers block the spot. The ring is its range. Upgrade twice, or sell for 60%.</p>
         <h3>Sky</h3>
-        <p>Cannon, mortar, and cryo only hit the road. Flak and missiles only hit aircraft. Gatling and the rifle hit both, softer in the sky.</p>
+        <p>Aircraft follow the pale dashed lane, not the road. Cannon, mortar, and cryo cannot touch them. Flak and missiles only hit the lane. Gatling and the rifle hit both, softer in the sky.</p>
       </div>
       <div>
         <h3>Waves</h3>
         <p>Start when you are ready. Call the next wave early for extra gold. Wait too long and it starts itself.</p>
         <h3>Abilities</h3>
-        <p>Bomb splashes ground and air. Glue slows the road. Drum speeds every tower for a moment.</p>
+        <p>Glue slows the road. Drum speeds every tower for a moment. Bomb is a small blast on a long cooldown, and it shows up late.</p>
         <h3>Stars</h3>
         <p>A clear is 1 star. 40% lives left is 2. 75% is 3. First clear of a road pays 2 extra. First perfect clear pays 1 more. Spend them in the Armory. They stay on this device.</p>
       </div>
@@ -963,47 +951,70 @@ function buildCards() {
     if (ictx) spriteIcon(icon, id)
     const name = document.createElement('div')
     name.className = 'nm'
-    name.innerHTML = `<span class="full">${def.name}</span><span class="short">${item.short}</span>`
+    name.textContent = def.name
     const price = document.createElement('div')
     price.className = 'pr'
     price.innerHTML = `<i></i>${def.cost}`
-    const badge = document.createElement('span')
-    badge.className = `badge ${targetClass(id)}`
-    badge.textContent = targetClass(id) === 'both' ? 'both' : targetClass(id) === 'air' ? 'air' : targetClass(id) === 'ground' ? 'ground' : 'camp'
-    button.append(badge, icon, name, price)
+    button.append(icon, name, price)
     button.addEventListener('pointerdown', (event) => beginDrag(event, id, button))
     row.appendChild(button)
   }
 }
 
-let drag: { id: TowerId; pid: number; x: number; y: number; moved: boolean } | null = null
+let drag: {
+  id: TowerId
+  pid: number
+  x: number
+  y: number
+  lastX: number
+  mode: 'pending' | 'scroll' | 'place'
+} | null = null
 
 function beginDrag(event: PointerEvent, id: TowerId, button: HTMLButtonElement) {
   if (event.button !== 0) return
   event.preventDefault()
-  drag = { id, pid: event.pointerId, x: event.clientX, y: event.clientY, moved: false }
   button.setPointerCapture(event.pointerId)
+  const row = must('cards')
+  drag = { id, pid: event.pointerId, x: event.clientX, y: event.clientY, lastX: event.clientX, mode: 'pending' }
   const move = (ev: PointerEvent) => {
     if (!drag || ev.pointerId !== drag.pid) return
-    if (Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) > 8) {
-      drag.moved = true
-      placing = drag.id
-      selected = null
-      arming = null
-      hover = screenToWorld(canvas, ev.clientX, ev.clientY)
+    const dx = ev.clientX - drag.x
+    const dy = ev.clientY - drag.y
+    if (drag.mode === 'pending' && Math.hypot(dx, dy) > 8) {
+      drag.mode = dy < 0 && Math.abs(dy) >= Math.abs(dx) ? 'place' : 'scroll'
+      if (drag.mode === 'place') {
+        placing = drag.id
+        selected = null
+        arming = null
+      }
     }
+    if (drag.mode === 'scroll') {
+      row.scrollLeft -= ev.clientX - drag.lastX
+      drag.lastX = ev.clientX
+      return
+    }
+    if (drag.mode === 'place') hover = screenToWorld(canvas, ev.clientX, ev.clientY)
   }
   const up = (ev: PointerEvent) => {
     if (!drag || ev.pointerId !== drag.pid) return
     button.removeEventListener('pointermove', move)
     button.removeEventListener('pointerup', up)
     button.removeEventListener('pointercancel', up)
-    const moved = drag.moved
+    const mode = drag.mode
     const kind = drag.id
     drag = null
-    if (!moved) {
+    if (button.hasPointerCapture(ev.pointerId)) {
+      try {
+        button.releasePointerCapture(ev.pointerId)
+      } catch {
+        /* already released */
+      }
+    }
+    if (mode === 'scroll') return
+    if (mode === 'pending') {
       placing = placing === kind ? null : kind
       selected = null
+      arming = null
       return
     }
     const p = screenToWorld(canvas, ev.clientX, ev.clientY)
@@ -1113,8 +1124,20 @@ function updateHud() {
 
   for (const card of document.querySelectorAll<HTMLButtonElement>('.card')) {
     const id = card.dataset.tower as TowerId
-    card.classList.toggle('on', placing === id)
+    const on = placing === id
+    card.classList.toggle('on', on)
     card.classList.toggle('poor', match.gold < TOWERS[id].cost)
+    card.setAttribute('aria-pressed', on ? 'true' : 'false')
+    if (on && card.dataset.seen !== '1') {
+      card.dataset.seen = '1'
+      const row = card.parentElement
+      if (row) {
+        const cardRect = card.getBoundingClientRect()
+        const rowRect = row.getBoundingClientRect()
+        if (cardRect.left < rowRect.left) row.scrollLeft -= rowRect.left - cardRect.left + 6
+        else if (cardRect.right > rowRect.right) row.scrollLeft += cardRect.right - rowRect.right + 6
+      }
+    } else if (!on) delete card.dataset.seen
   }
 
   const tower = selectedTower()
@@ -1200,27 +1223,6 @@ function updateHud() {
   const showInfo = Boolean(tower) || Boolean(placing)
   infoPanel.classList.toggle('hidden', !showInfo)
   must('dock').classList.toggle('hidden', !showInfo)
-  placeInfo()
-}
-
-function placeInfo() {
-  const compact = document.documentElement.classList.contains('compact')
-  if (!compact || screen !== 'play' || infoPanel.classList.contains('hidden')) {
-    infoPanel.style.left = ''
-    infoPanel.style.top = ''
-    infoPanel.style.width = ''
-    infoPanel.style.maxWidth = ''
-    infoPanel.style.transform = ''
-    return
-  }
-  const crect = canvas.getBoundingClientRect()
-  const frect = frame.getBoundingClientRect()
-  infoPanel.style.width = 'max-content'
-  infoPanel.style.maxWidth = `${Math.min(crect.width - 160, 360)}px`
-  infoPanel.style.left = `${crect.left - frect.left + crect.width / 2}px`
-  infoPanel.style.top = 'auto'
-  infoPanel.style.bottom = '8px'
-  infoPanel.style.transform = 'translateX(-50%)'
 }
 
 function watchOutcome() {
@@ -1255,8 +1257,6 @@ mustButton('title-armory').addEventListener('click', showArmory)
 mustButton('map-armory').addEventListener('click', showArmory)
 mustButton('armory-back').addEventListener('click', showLevels)
 mustButton('back-title').addEventListener('click', showTitle)
-mustButton('build-tab').addEventListener('click', () => setDrawer(true))
-mustButton('drawer-close').addEventListener('click', () => setDrawer(false))
 mustButton('air-close').addEventListener('click', () => show('aircard', false))
 mustButton('skip').addEventListener('click', (event) => {
   event.stopPropagation()

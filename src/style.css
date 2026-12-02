@@ -80,7 +80,7 @@ button, input { font-family: inherit; }
 #hud { z-index: 2; pointer-events: none; }
 .overlay { z-index: 3; }
 #pause-layer, #modal { z-index: 5; }
-#hud button, #dock, #abilities, #dock-info, #drawer { pointer-events: auto; }
+#hud button, #dock, #abilities, #dock-info, #tray { pointer-events: auto; }
 button { touch-action: manipulation; }
 
 .topbar {
@@ -324,18 +324,32 @@ button:focus-visible { outline: 3px solid #fff1c2; outline-offset: 2px; }
 }
 #banner.boss { color: #ffd0b0; }
 
-#dock {
+#play-bar {
   position: absolute;
-  left: 50%;
-  bottom: 12px;
-  transform: translateX(-50%);
+  z-index: 4;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 0 max(8px, var(--safe-r)) calc(6px + var(--safe-b)) max(8px, var(--safe-l));
+  pointer-events: none;
+}
+#dock {
+  position: relative;
+  left: auto;
+  bottom: auto;
+  transform: none;
   width: max-content;
-  max-width: min(480px, 72%);
+  max-width: min(520px, 100%);
   background: linear-gradient(180deg, rgba(62, 40, 24, 0.94), rgba(36, 24, 16, 0.96));
   border: 2px solid rgba(230, 190, 120, 0.4);
   border-radius: 12px;
   padding: 6px 10px;
   box-shadow: 0 8px 18px rgba(0, 0, 0, 0.35);
+  pointer-events: auto;
 }
 #dock.hidden { display: none !important; }
 
@@ -358,42 +372,79 @@ button:focus-visible { outline: 3px solid #fff1c2; outline-offset: 2px; }
   box-shadow: none;
 }
 
+#tray {
+  width: 100%;
+  min-width: 0;
+  border-radius: 14px;
+  border: 2px solid rgba(214, 176, 110, 0.55);
+  background: linear-gradient(180deg, rgba(58, 38, 22, 0.96), rgba(28, 18, 12, 0.97));
+  box-shadow: 0 -6px 16px rgba(0, 0, 0, 0.28);
+  padding: 6px 6px 4px;
+  pointer-events: auto;
+}
 #cards {
   display: flex;
-  justify-content: center;
-  gap: 0.55cqw;
+  flex-direction: row;
+  align-items: stretch;
+  justify-content: safe center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #c4a574 transparent;
+  padding-bottom: 2px;
 }
+#cards::-webkit-scrollbar { height: 6px; }
+#cards::-webkit-scrollbar-thumb { background: #c4a574; border-radius: 99px; }
 
 .card {
-  width: 8.4cqw;
-  border-radius: 0.8cqw;
+  flex: 0 0 74px;
+  width: 74px;
+  border-radius: 10px;
   border: 2px solid #a57a48;
   background: linear-gradient(#fff8ea, #f0d7a8);
   color: #3a2616;
-  padding: 0.3cqw 0.3cqw 0.4cqw;
-  box-shadow: 0 0.25cqw 0 #6b4524;
+  padding: 3px 4px 4px;
+  box-shadow: 0 2px 0 #6b4524;
   text-align: center;
+  touch-action: none;
 }
-.card canvas { width: 100%; height: 4.2cqw; display: block; }
-.card .nm { font-size: 0.95cqw; font-weight: 700; line-height: 1.1; }
-.card .short { display: none; }
+.card canvas { width: 66px; height: 36px; display: block; margin: 0 auto; object-fit: contain; }
+.card .nm {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.05;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .card .pr {
   display: inline-flex;
   align-items: center;
-  gap: 0.25cqw;
-  margin-top: 0.15cqw;
-  font-size: 1.05cqw;
+  justify-content: center;
+  gap: 3px;
+  margin-top: 1px;
+  font-size: 13px;
   font-weight: 700;
+  color: #6b4a12;
 }
 .card .pr i {
-  width: 0.85cqw;
-  height: 0.85cqw;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: radial-gradient(circle at 35% 35%, #fff1b0, #e0a020);
   display: inline-block;
 }
-.card.on { border-color: #f0b429; box-shadow: 0 0 0 0.18cqw rgba(240, 180, 40, 0.55), 0 0.25cqw 0 #6b4524; }
-.card.poor { filter: saturate(0.45); }
+.card.on {
+  border-color: #f0b429;
+  background: linear-gradient(#fff6c8, #f3c84a);
+  box-shadow: 0 0 0 2px #f0b429, 0 2px 0 #6b4524;
+}
+.card.poor { filter: grayscale(0.92); opacity: 0.5; }
+.card.poor.on { filter: grayscale(0.25); opacity: 1; }
 
 #pause-layer, #modal, #install, #unlock {
   background: rgba(16, 10, 6, 0.45);
@@ -601,80 +652,6 @@ kbd {
 #rotate p { margin: 0; font-size: 16px; color: #f0ddb8; }
 html.portrait-phone #rotate { display: flex; }
 
-#build-tab {
-  position: absolute;
-  z-index: 7;
-  left: var(--safe-l);
-  top: 46%;
-  min-width: 40px;
-  min-height: 64px;
-  border: 0;
-  border-radius: 0 12px 12px 0;
-  background: rgba(36, 24, 16, 0.92);
-  color: #fff6e4;
-  font-weight: 700;
-  writing-mode: vertical-rl;
-  pointer-events: auto;
-}
-#drawer.open ~ #build-tab { display: none; }
-#drawer {
-  position: absolute;
-  z-index: 7;
-  top: 44px;
-  bottom: 8px;
-  left: 0;
-  width: min(176px, 42vw);
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-  gap: 6px;
-  padding: 8px 8px 8px calc(8px + var(--safe-l));
-  border-radius: 0 14px 14px 0;
-  border: 2px solid #8a6a40;
-  border-left: 0;
-  background:
-    linear-gradient(90deg, rgba(90, 64, 36, 0.2), transparent 12px),
-    linear-gradient(#3a2a1c, #24160e);
-  color: #fff6e4;
-  transform: translateX(-110%);
-  transition: transform 0.16s ease;
-  pointer-events: none;
-  touch-action: none;
-}
-#drawer.open { transform: none; pointer-events: auto; }
-.drawer-head { display: flex; justify-content: space-between; align-items: center; font-weight: 700; }
-#drawer-close {
-  min-width: 36px;
-  min-height: 36px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: #fff6e4;
-}
-#drawer #cards {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  overflow: auto;
-  min-height: 0;
-}
-#drawer .card { width: 100%; }
-#drawer .card .short { display: none; }
-#drawer .card .full { display: block; font-size: 12px; }
-.badge {
-  display: inline-block;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  border-radius: 999px;
-  padding: 1px 6px;
-}
-.badge.ground { background: #c4a574; color: #3a2616; }
-.badge.air { background: #8ec8e8; color: #163044; }
-.badge.both { background: #e7c27a; color: #3a2616; }
-.badge.camp { background: #d7c4aa; color: #3a2616; }
 #aircard {
   position: absolute;
   inset: 0;
@@ -832,45 +809,31 @@ html.compact .btn {
 html.compact .controls button { width: 40px; height: 40px; border-radius: 10px; }
 html.compact #call-wave { width: auto; height: 40px; padding: 0 12px; }
 
-html.compact #dock {
-  display: contents;
-  background: none;
-  border: none;
-  box-shadow: none;
-  padding: 0;
-  pointer-events: none;
-}
-html.compact #cards, #drawer #cards {
-  position: static;
-  width: auto;
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
+html.compact #play-bar {
+  right: calc(52px + var(--safe-r));
+  padding-right: 6px;
   gap: 4px;
-  padding: 8px 0 8px;
-  overflow: auto;
-  background: transparent;
-  pointer-events: auto;
 }
+html.compact #dock {
+  max-width: 100%;
+  padding: 4px 8px;
+}
+html.compact #cards { scrollbar-width: none; gap: 4px; }
+html.compact #cards::-webkit-scrollbar { display: none; }
 html.compact .card {
-  width: 100%;
-  flex: 0 0 auto;
+  flex-basis: 68px;
+  width: 68px;
   min-height: 44px;
-  max-height: none;
-  padding: 2px 4px 3px;
+  padding: 2px 3px 3px;
   border-radius: 8px;
   box-shadow: none;
 }
-html.compact .card canvas { height: 48px; width: auto; max-width: 100%; object-fit: contain; margin: 0 auto; }
-html.compact .card .nm { display: block; font-size: 11px; line-height: 1.05; }
-html.compact .card .full { display: none; }
-html.compact .card .short { display: block; }
+html.compact .card canvas { height: 32px; width: 60px; }
+html.compact .card .nm { font-size: 11px; }
 html.compact .card .pr { font-size: 11px; margin-top: 0; }
 html.compact #abilities {
   position: absolute;
-  z-index: 4;
+  z-index: 6;
   top: 0;
   bottom: 0;
   right: 0;
@@ -899,21 +862,13 @@ html.compact .ab b { font-size: 11px; }
 html.compact .ab small { font-size: 10px; }
 
 html.compact #dock-info {
-  position: absolute;
-  z-index: 6;
-  left: 0;
-  top: 0;
   display: flex;
   flex-flow: row nowrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 44px;
-  padding: 4px 8px;
-  border-radius: 12px;
-  background: rgba(28, 18, 12, 0.94);
-  border: 2px solid rgba(230, 190, 120, 0.55);
-  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.35);
+  min-height: 40px;
+  padding: 0;
   pointer-events: auto;
 }
 html.compact #dock-info > div:first-child { min-width: 0; }
@@ -1089,7 +1044,6 @@ html.compact #aircard .sheet {
 #armory .levels-head h2 { margin: 0; flex: 1; text-align: center; font-size: 22px; }
 #armory .levels-head p { margin: 0; font-size: 14px; white-space: nowrap; }
 #armory #armory-back { position: static; flex: none; }
-#drawer #cards { padding-top: 8px; }
 @container (max-width: 520px) {
   #modal .sheet { padding: 8px 10px; }
   #modal .sheet h2 { font-size: 18px; margin: 0 0 2px; }

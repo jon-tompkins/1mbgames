@@ -15,7 +15,7 @@ import {
   getLevel,
 } from './content'
 import { bonusGold, bonusLives, towerPerk } from './armory'
-import { dist, dist2, distToPath, mulberry32, pointAt, WORLD } from './geom'
+import { airOffset, dist, dist2, distToPath, mulberry32, pointAt, sideLane, WORLD } from './geom'
 import { fieldBlocks } from './terrain'
 import type { AbilityId, Enemy, EnemyId, Match, Shot, Tower, TowerId } from './types'
 
@@ -180,6 +180,16 @@ function note(match: Match, kind: EnemyId) {
 
 function placeOnPath(match: Match, enemy: Enemy) {
   const p = pointAt(match.level.path, enemy.dist)
+  if (enemy.flying) {
+    const side = match.level.airSide || 1
+    const off = airOffset(match.level.path, enemy.dist) * side + enemy.lane
+    const nx = Math.cos(p.angle + Math.PI / 2)
+    const ny = Math.sin(p.angle + Math.PI / 2)
+    enemy.x = p.x + nx * off
+    enemy.y = p.y + ny * off
+    enemy.angle = p.angle
+    return
+  }
   enemy.angle = p.angle
   if (enemy.lane !== 0) {
     const nx = Math.cos(p.angle + Math.PI / 2)

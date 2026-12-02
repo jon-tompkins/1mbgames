@@ -141,6 +141,10 @@ export interface LevelDef {
 
 export interface PreparedLevel extends LevelDef {
   path: Path
+  /** Corridor beside the road. Ground units stay on path. */
+  air: Path
+  airSamples: PathPoint[]
+  airSide: number
   slots: Vec[]
   samples: PathPoint[]
 }
