@@ -1,4 +1,4 @@
-import { distToPath, mulberry32, pointAt, WORLD } from './geom'
+import { distToPath, mulberry32, pointAt, WORLD, type Path } from './geom'
 import type { Match } from './types'
 
 export function fieldBase(biome: string, id: string): string {
@@ -79,11 +79,14 @@ function paintGrass(ctx: CanvasRenderingContext2D, biome: string, id: string, se
   ctx.drawImage(off, 0, 0, WORLD.w, WORLD.h)
 }
 
-function strokeRoad(ctx: CanvasRenderingContext2D, pts: { x: number; y: number }[], width: number, color: string) {
-  if (pts.length < 2) return
+function strokeAlong(ctx: CanvasRenderingContext2D, path: Path, width: number, color: string) {
   ctx.beginPath()
-  ctx.moveTo(pts[0]!.x, pts[0]!.y)
-  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i]!.x, pts[i]!.y)
+  const start = pointAt(path, 0)
+  ctx.moveTo(start.x, start.y)
+  for (let d = 8; d <= path.total; d += 8) {
+    const p = pointAt(path, Math.min(path.total, d))
+    ctx.lineTo(p.x, p.y)
+  }
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
   ctx.strokeStyle = color
@@ -208,22 +211,19 @@ function barrel(ctx: CanvasRenderingContext2D, x: number, y: number) {
   ctx.fill()
 }
 
-function tireTracks(ctx: CanvasRenderingContext2D, match: Match) {
-  const path = match.level.path
-  ctx.lineCap = 'butt'
+function tireTracks(ctx: CanvasRenderingContext2D, path: Path) {
+  ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
   for (const side of [-1, 1] as const) {
     ctx.beginPath()
     let drawing = false
-    for (let d = 0; d <= path.total; d += 8) {
+    for (let d = 0; d <= path.total; d += 10) {
       const p = pointAt(path, Math.min(path.total, d))
       const nx = Math.cos(p.angle + Math.PI / 2)
       const ny = Math.sin(p.angle + Math.PI / 2)
-      const wobble = Math.sin(d * 0.05 + side) * 1.1
-      const x = p.x + nx * (side * 16 + wobble)
-      const y = p.y + ny * (side * 16 + wobble)
-      const gap = Math.sin(d * 0.09 + side * 1.7) > 0.35
-      if (gap) {
+      const x = p.x + nx * side * 14
+      const y = p.y + ny * side * 14
+      if (Math.sin(d * 0.08 + side) > 0.15) {
         drawing = false
         continue
       }
@@ -232,8 +232,8 @@ function tireTracks(ctx: CanvasRenderingContext2D, match: Match) {
         drawing = true
       } else ctx.lineTo(x, y)
     }
-    ctx.strokeStyle = 'rgba(62, 46, 28, 0.55)'
-    ctx.lineWidth = 2.2
+    ctx.strokeStyle = 'rgba(70, 52, 32, 0.38)'
+    ctx.lineWidth = 2
     ctx.stroke()
   }
 }
@@ -297,12 +297,12 @@ export function paintField(ctx: CanvasRenderingContext2D, match: Match) {
     ctx.fillRect(0, 0, WORLD.w, WORLD.h)
   }
 
-  const pts = match.level.points
+  const road = match.level.path
   const night = biome === 'night'
-  strokeRoad(ctx, pts, 86, night ? '#2a241c' : '#6a4e34')
-  strokeRoad(ctx, pts, 70, night ? '#4a4034' : '#c6a56c')
-  strokeRoad(ctx, pts, 50, night ? '#5a4e40' : '#d8bc88')
-  tireTracks(ctx, match)
+  strokeAlong(ctx, road, 96, night ? 'rgba(20, 18, 14, 0.28)' : 'rgba(120, 96, 62, 0.28)')
+  strokeAlong(ctx, road, 78, night ? '#3a342c' : '#c4a36e')
+  strokeAlong(ctx, road, 52, night ? '#4a4438' : '#d4b888')
+  tireTracks(ctx, road)
   paintAirLane(ctx, match, false)
 
   for (const block of fieldBlocks(match)) {

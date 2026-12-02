@@ -1,4 +1,4 @@
-import { buildPath, distToPath, pointAt, samplePath, type Vec } from './geom'
+import { buildPath, distToPath, pointAt, samplePath, smoothPath, type Vec } from './geom'
 import type {
   AbilityId,
   Cue,
@@ -902,9 +902,9 @@ function skyRoute(points: Vec[], index: number): ReturnType<typeof buildPath> {
 }
 
 export function prepareLevel(def: LevelDef): PreparedLevel {
-  const path = buildPath(def.points)
+  const path = smoothPath(def.points, 10)
   const slots = generateSlots(def, path)
-  const air = skyRoute(def.points, def.index)
+  const air = smoothPath(skyRoute(def.points, def.index).pts, 14)
   const samples = samplePath(path, 12)
   const airSamples = samplePath(air, 16)
   return { ...def, path, air, airSamples, slots, samples }

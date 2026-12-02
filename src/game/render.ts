@@ -2,9 +2,8 @@ import { ENEMIES, TOWERS } from './content'
 import { drawCheeseDoor, drawWarFlag } from './draw'
 import { bossAlive, createMatch, placeBlock, towerStats } from './engine'
 import { pointAt, WORLD, type Vec } from './geom'
-import { drawSprite, spritesLoaded } from './sprites'
+import { drawShadow, drawUnit } from './vehicles'
 import { fieldBase, paintField } from './terrain'
-import type { SpriteName } from './sprite-frames'
 import type { AbilityId, Cue, EnemyId, Match, SceneId, TowerId } from './types'
 
 type Ctx = CanvasRenderingContext2D
@@ -36,16 +35,7 @@ function riverAt(x: number): [number, number] {
 }
 
 function bake(match: Match): HTMLCanvasElement {
-  const key = (spritesLoaded() ? 's:' : 'p:') + (match.level.id === 'skirmish' ? match.level.name : match.level.id)
-  if (!spritesLoaded()) {
-    const fresh = document.createElement('canvas')
-    fresh.width = WORLD.w
-    fresh.height = WORLD.h
-    const g = fresh.getContext('2d')
-    if (!g) return fresh
-    paintField(g, match)
-    return fresh
-  }
+  const key = match.level.id === 'skirmish' ? match.level.name : match.level.id
   if (match.level.id === 'skirmish') {
     for (const old of baked.keys()) {
       if (old.startsWith('Skirmish') && old !== key) baked.delete(old)
@@ -385,15 +375,36 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
   ctx.imageSmoothingEnabled = true
   ctx.drawImage(bake(match), 0, 0)
   ctx.save()
-  ctx.globalAlpha = 0.14
-  ctx.fillStyle = '#f4f7fb'
   for (let i = 0; i < 4; i++) {
-    const x = ((view.time * 14 + i * 340) % (WORLD.w + 240)) - 120
-    const y = 50 + (i % 3) * 36
+    const x = ((view.time * 12 + i * 380) % (WORLD.w + 520)) - 260
+    const y = 40 + i * 170
+    ctx.fillStyle = 'rgba(60, 48, 28, 0.07)'
     ctx.beginPath()
-    ctx.ellipse(x, y, 78, 18, 0, 0, Math.PI * 2)
-    ctx.ellipse(x + 30, y + 4, 48, 14, 0, 0, Math.PI * 2)
+    ctx.ellipse(x, y, 200, 46, 0.15, 0, Math.PI * 2)
+    ctx.ellipse(x + 70, y + 8, 120, 32, -0.2, 0, Math.PI * 2)
     ctx.fill()
+  }
+  ctx.strokeStyle = '#5a6844'
+  ctx.lineWidth = 2
+  ctx.lineCap = 'round'
+  for (let i = 0; i < 7; i++) {
+    const x = 90 + ((i * 173 + match.level.index * 40) % (WORLD.w - 180))
+    const y = 50 + ((i * 211) % (WORLD.h - 100))
+    const lean = Math.sin(view.time * 1.2 + i) * 0.18
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.rotate(lean)
+    ctx.beginPath()
+    ctx.moveTo(0, 8)
+    ctx.quadraticCurveTo(6, -6, lean * 20, -22)
+    ctx.stroke()
+    ctx.restore()
+  }
+  ctx.fillStyle = 'rgba(90, 74, 48, 0.35)'
+  for (let i = 0; i < 18; i++) {
+    const x = ((view.time * (8 + (i % 5)) + i * 90) % (WORLD.w + 40)) - 20
+    const y = 30 + ((i * 97) % (WORLD.h - 60)) + Math.sin(view.time * 0.6 + i) * 6
+    ctx.fillRect(x, y, 1.4, 1.4)
   }
   ctx.restore()
   for (const scorch of scorches) {
@@ -452,78 +463,28 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
     ctx.setLineDash([])
   }
 
-  const unitSprite: Record<string, SpriteName> = {
-    scout: 'scout', runner: 'scout', swarm: 'scout', armor: 'armor', healer: 'healer',
-    shield: 'shield', walker: 'walker', heavy: 'heavy', flyer: 'flyer', jet: 'jet',
-    bomber: 'bomber', gyro: 'gyro', balloon: 'balloon', boss1: 'boss1', boss2: 'boss2',
-    boss3: 'boss3', boss4: 'heavy', boss5: 'boss1',
-  }
   type Stamp = { y: number; draw: () => void }
   const stamps: Stamp[] = []
   for (const enemy of match.enemies) {
-    const name = unitSprite[enemy.kind] ?? 'scout'
     const boss = enemy.kind.startsWith('boss')
     const phone = frame.viewH <= 560 ? 1.15 : 1
     const h = (boss ? 96 : enemy.flying ? 58 : 52) * phone
-    const mech = name === 'walker' || name === 'heavy' || name === 'boss1' || name === 'boss2'
-    const wobble = Math.sin(view.time * (mech ? 7 : 12) + enemy.id)
-    const bob = enemy.flying ? wobble * 3.5 : wobble * (mech ? 2 : 1.5)
-    const lift = enemy.flying ? 26 + bob : -bob
-    const flip = Math.cos(enemy.angle) > 0
+    const heavy = enemy.kind === 'walker' || enemy.kind === 'heavy' || boss
+    const wobble = Math.sin(view.time * (heavy ? 7 : 12) + enemy.id)
+    const bob = enemy.flying ? wobble * 2.2 : wobble * 1.2
+    const lift = enemy.flying ? 8 : 0
     const prev = bankOf.get(enemy.id) ?? enemy.angle
     const bank = Math.max(-0.4, Math.min(0.4, wrapAngle(enemy.angle - prev) * 6))
     bankOf.set(enemy.id, enemy.angle)
     stamps.push({
       y: enemy.y,
       draw: () => {
-        if (enemy.flying) {
-          const nx = Math.cos(enemy.angle + Math.PI / 2)
-          const ny = Math.sin(enemy.angle + Math.PI / 2)
-          ctx.fillStyle = 'rgba(40, 30, 16, 0.16)'
-          ctx.beginPath()
-          ctx.ellipse(enemy.x - nx * enemy.lane + 8, enemy.y - ny * enemy.lane + 12, 12, 4.5, 0, 0, Math.PI * 2)
-          ctx.fill()
-        }
         ctx.save()
-        ctx.translate(enemy.x, enemy.y - lift)
-        if (mech) ctx.rotate(wobble * 0.1)
-        if (enemy.flying) ctx.rotate(bank)
-        if (!enemy.flying) {
-          ctx.fillStyle = 'rgba(50, 36, 16, 0.28)'
-          ctx.beginPath()
-          ctx.ellipse(4, 3, h * 0.28, 5, 0, 0, Math.PI * 2)
-          ctx.fill()
-        }
-        ctx.scale(enemy.flying ? 1 - Math.abs(bank) * 0.25 : 1, 1 + wobble * (mech ? 0.04 : 0.02))
-        drawSprite(ctx, name, 0, 0, h, flip, true)
+        ctx.translate(enemy.x, enemy.y + bob * 0.4)
+        drawShadow(ctx, enemy.flying ? 14 : 16, 6)
+        ctx.rotate(enemy.angle + (enemy.flying ? bank : 0))
+        drawUnit(ctx, enemy.kind, view.time + enemy.id, (boss ? 1.4 : enemy.flying ? 1.05 : 1.2) * phone)
         ctx.restore()
-        if (name === 'gyro' || name === 'jet') {
-          ctx.save()
-          ctx.translate(enemy.x, enemy.y - lift - h * 0.78)
-          ctx.scale(1, 0.32)
-          ctx.rotate(view.time * 20)
-          ctx.fillStyle = 'rgba(20,20,20,0.28)'
-          ctx.beginPath()
-          ctx.arc(0, 0, h * 0.42, 0, Math.PI * 2)
-          ctx.fill()
-          ctx.restore()
-        }
-        if (name === 'flyer' || name === 'bomber') {
-          const nose = flip ? h * 0.46 : -h * 0.46
-          ctx.save()
-          ctx.translate(enemy.x + nose, enemy.y - lift - h * 0.42)
-          ctx.rotate(view.time * 28)
-          ctx.globalAlpha = 0.65
-          ctx.strokeStyle = '#2a241c'
-          ctx.lineWidth = 2
-          ctx.beginPath()
-          ctx.moveTo(-9, 0)
-          ctx.lineTo(9, 0)
-          ctx.moveTo(0, -9)
-          ctx.lineTo(0, 9)
-          ctx.stroke()
-          ctx.restore()
-        }
         if (frameMs < 20 && view.time - (puffAt.get(enemy.id) ?? -1) > 0.55 && bits.length < 48) {
           puffAt.set(enemy.id, view.time)
           const back = -Math.cos(enemy.angle)
@@ -596,19 +557,12 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
           ctx.ellipse(tower.x, tower.y, 26, 10, 0, 0, Math.PI * 2)
           ctx.stroke()
         }
-        const flip = Math.cos(aim.shown) < 0
-        drawSprite(ctx, tower.kind, tower.x + ox, tower.y + oy, h, flip)
-        if (tower.kind !== 'press' && tower.kind !== 'banner' && tower.kind !== 'frost') {
-          ctx.save()
-          ctx.translate(tower.x + ox, tower.y - h * 0.48 + oy)
-          ctx.rotate(aim.shown)
-          ctx.fillStyle = tower.kind === 'gatling' ? '#2a241c' : tower.kind === 'flak' ? '#3a4034' : '#4a3a2c'
-          const barrels = tower.kind === 'flak' ? 2 : tower.kind === 'gatling' ? 3 : 1
-          for (let i = 0; i < barrels; i++) {
-            ctx.fillRect(4, (i - (barrels - 1) / 2) * 3.2 - 1.4, 16 + tower.tier * 2, 2.6)
-          }
-          ctx.restore()
-        }
+        ctx.save()
+        ctx.translate(tower.x + ox, tower.y + oy)
+        drawShadow(ctx, 18, 7)
+        ctx.rotate(aim.shown)
+        drawUnit(ctx, tower.kind, view.time, 1.35 * phone)
+        ctx.restore()
         if (aim.kick > 0.02 && tower.kind !== 'press' && tower.kind !== 'banner') {
           const tipX = tower.x + Math.cos(aim.shown) * (30 + tower.tier * 2)
           const tipY = tower.y - h * 0.48 + Math.sin(aim.shown) * 8
@@ -637,7 +591,11 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
       draw: () => {
         ctx.save()
         ctx.globalAlpha = bad ? 0.45 : 0.85
-        drawSprite(ctx, view.placing!, at.x, at.y, 74, false)
+        ctx.save()
+        ctx.translate(at.x, at.y)
+        drawShadow(ctx, 16, 6)
+        drawUnit(ctx, view.placing!, view.time, 1.3)
+        ctx.restore()
         ctx.restore()
         ctx.strokeStyle = bad ? '#e23b4a' : '#7ddea0'
         ctx.lineWidth = 3

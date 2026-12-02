@@ -17,8 +17,7 @@ import {
   waveGroups,
 } from './game/content'
 import { makeSkirmish } from './game/skirmish'
-import { spriteIcon, spritesReady } from './game/sprites'
-import type { SpriteName } from './game/sprite-frames'
+import { drawShadow, drawUnit } from './game/vehicles'
 import {
   STEP,
   bossAlive,
@@ -230,7 +229,7 @@ let playFrames = 0
 function backingCap() {
   const dpr = window.devicePixelRatio || 1
   const compact = document.documentElement.classList.contains('compact')
-  return compact ? Math.min(1.5, dpr) : Math.min(2, dpr)
+  return Math.min(2, dpr)
 }
 
 function fitCanvas() {
@@ -294,15 +293,16 @@ const LOADOUT: { id: TowerId; need: number; role: string }[] = [
 
 const ABILITY_NEED: Record<AbilityId, number> = { bomb: 4, glue: 2, drum: 3 }
 
-const UNIT_SPRITE: Record<string, SpriteName> = {
-  scout: 'scout', runner: 'scout', swarm: 'scout', armor: 'armor', healer: 'healer',
-  shield: 'shield', walker: 'walker', heavy: 'heavy', flyer: 'flyer', jet: 'jet',
-  bomber: 'bomber', gyro: 'gyro', balloon: 'balloon', boss1: 'boss1', boss2: 'boss2',
-  boss3: 'boss3', boss4: 'heavy', boss5: 'boss1',
-}
-
-function unitSprite(kind: string): SpriteName {
-  return UNIT_SPRITE[kind] ?? 'scout'
+function paintIcon(canvas: HTMLCanvasElement, id: string) {
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+  ctx.clearRect(0, 0, canvas.width, canvas.height)
+  ctx.save()
+  ctx.translate(canvas.width / 2, canvas.height / 2 + 2)
+  drawShadow(ctx, canvas.width * 0.22, canvas.height * 0.08)
+  ctx.rotate(-0.5)
+  drawUnit(ctx, id, 0, canvas.width / 78)
+  ctx.restore()
 }
 
 function fieldColor(): string {
@@ -490,7 +490,7 @@ function paintArmory() {
     const icon = document.createElement('canvas')
     icon.width = 72
     icon.height = 56
-    spriteIcon(icon, item.id)
+    paintIcon(icon, item.id)
     block.append(icon)
     const title = document.createElement('h3')
     title.innerHTML = `${TOWERS[item.id].name} <em>${targetClass(item.id)}</em>`
@@ -940,7 +940,7 @@ function buildCards() {
     icon.width = 120
     icon.height = 72
     const ictx = icon.getContext('2d')
-    if (ictx) spriteIcon(icon, id)
+    paintIcon(icon, id)
     const name = document.createElement('div')
     name.className = 'nm'
     name.textContent = def.name
@@ -1106,7 +1106,7 @@ function updateHud() {
       icon.width = 42
       icon.height = 32
       const ictx = icon.getContext('2d')
-      if (ictx) spriteIcon(icon, unitSprite(group.kind))
+      paintIcon(icon, group.kind)
       const count = document.createElement('span')
       count.textContent = compact ? String(group.count) : `${group.count} ${enemyLabel(group.kind)}`
       pip.append(icon, count)
@@ -1597,7 +1597,6 @@ document.addEventListener('gesturestart', (event) => {
 })
 
 buildCards()
-void spritesReady.then(() => buildCards())
 layout()
 fitCanvas()
 syncFullscreen()

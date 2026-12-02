@@ -49,6 +49,42 @@ export function wrapAngle(d: number): number {
   return d
 }
 
+function catmull(p0: number, p1: number, p2: number, p3: number, t: number): number {
+  const t2 = t * t
+  const t3 = t2 * t
+  return 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3)
+}
+
+/** Round the corners of a control polyline without leaving its route. */
+export function smoothPath(controls: Vec[], step = 12): Path {
+  if (controls.length < 3) return buildPath(controls)
+  const c = [controls[0]!, ...controls, controls[controls.length - 1]!]
+  const out: Vec[] = []
+  for (let i = 0; i < c.length - 3; i++) {
+    const a = c[i]!
+    const b = c[i + 1]!
+    const d = c[i + 2]!
+    const e = c[i + 3]!
+    const seg = Math.hypot(d.x - b.x, d.y - b.y)
+    const n = Math.max(6, Math.ceil(seg / step))
+    for (let s = 0; s < n; s++) {
+      const t = s / n
+      const lx = b.x + (d.x - b.x) * t
+      const ly = b.y + (d.y - b.y) * t
+      const blend = 0.82
+      let x = lx + (catmull(a.x, b.x, d.x, e.x, t) - lx) * blend
+      let y = ly + (catmull(a.y, b.y, d.y, e.y, t) - ly) * blend
+      x = clamp(x, 18, WORLD.w - 18)
+      y = clamp(y, 18, WORLD.h - 18)
+      const prev = out[out.length - 1]
+      if (!prev || Math.hypot(prev.x - x, prev.y - y) > 0.4) out.push({ x, y })
+    }
+  }
+  const last = controls[controls.length - 1]!
+  out.push({ x: last.x, y: last.y })
+  return buildPath(out)
+}
+
 export function buildPath(pts: Vec[]): Path {
   const segs: PathSeg[] = []
   let total = 0
