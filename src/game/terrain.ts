@@ -220,8 +220,8 @@ function tireTracks(ctx: CanvasRenderingContext2D, match: Match) {
       const nx = Math.cos(p.angle + Math.PI / 2)
       const ny = Math.sin(p.angle + Math.PI / 2)
       const wobble = Math.sin(d * 0.05 + side) * 1.1
-      const x = p.x + nx * (side * 9 + wobble)
-      const y = p.y + ny * (side * 9 + wobble)
+      const x = p.x + nx * (side * 16 + wobble)
+      const y = p.y + ny * (side * 16 + wobble)
       const gap = Math.sin(d * 0.09 + side * 1.7) > 0.35
       if (gap) {
         drawing = false
@@ -250,15 +250,15 @@ function paintAirLane(ctx: CanvasRenderingContext2D, match: Match, dashes: boole
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
   if (dashes) {
-    ctx.setLineDash([20, 16])
-    ctx.strokeStyle = 'rgba(245, 232, 196, 0.92)'
-    ctx.lineWidth = 4
+    ctx.setLineDash([14, 22])
+    ctx.strokeStyle = 'rgba(236, 224, 196, 0.55)'
+    ctx.lineWidth = 2.5
     ctx.stroke()
     ctx.setLineDash([])
     return
   }
-  ctx.strokeStyle = 'rgba(214, 196, 150, 0.2)'
-  ctx.lineWidth = 28
+  ctx.strokeStyle = 'rgba(220, 206, 170, 0.1)'
+  ctx.lineWidth = 18
   ctx.stroke()
 }
 
@@ -279,7 +279,7 @@ export function paintField(ctx: CanvasRenderingContext2D, match: Match) {
   for (let i = 0; i < 18; i++) {
     const x = 40 + rand() * (WORLD.w - 80)
     const y = 36 + rand() * (WORLD.h - 72)
-    if (distToPath(match.level.path, { x, y }).d < 54) continue
+    if (distToPath(match.level.path, { x, y }).d < 78) continue
     scrubClump(ctx, x, y, rand)
   }
   const shade = ctx.createLinearGradient(0, 0, WORLD.w, WORLD.h)
@@ -299,9 +299,9 @@ export function paintField(ctx: CanvasRenderingContext2D, match: Match) {
 
   const pts = match.level.points
   const night = biome === 'night'
-  strokeRoad(ctx, pts, 30, night ? '#2a241c' : '#6a4e34')
-  strokeRoad(ctx, pts, 22, night ? '#4a4034' : '#c6a56c')
-  strokeRoad(ctx, pts, 14, night ? '#5a4e40' : '#d8bc88')
+  strokeRoad(ctx, pts, 86, night ? '#2a241c' : '#6a4e34')
+  strokeRoad(ctx, pts, 70, night ? '#4a4034' : '#c6a56c')
+  strokeRoad(ctx, pts, 50, night ? '#5a4e40' : '#d8bc88')
   tireTracks(ctx, match)
   paintAirLane(ctx, match, false)
 
@@ -333,7 +333,8 @@ export function fieldBlocks(match: Match): FieldBlock[] {
   const out: FieldBlock[] = []
   const open = (x: number, y: number, r: number) => {
     if (x < 22 || y < 22 || x > WORLD.w - 22 || y > WORLD.h - 22) return false
-    if (distToPath(match.level.path, { x, y }).d < 62) return false
+    if (distToPath(match.level.path, { x, y }).d < 112) return false
+    if (distToPath(match.level.air, { x, y }).d < 100) return false
     for (const slot of match.level.slots) {
       if ((slot.x - x) ** 2 + (slot.y - y) ** 2 < 66 * 66) return false
     }
@@ -356,9 +357,9 @@ export function fieldBlocks(match: Match): FieldBlock[] {
       const px = x + (rand() - 0.5) * 30
       const py = y + (rand() - 0.5) * 24
       const along = distToPath(match.level.path, { x: px, y: py }).d
-      if (along < 70) continue
-      const pinch = along < 130
-      if (pinch ? rand() > 0.46 : rand() > 0.84) continue
+      if (along < 112) continue
+      const pinch = along < 176
+      if (pinch ? rand() > 0.2 : rand() > 0.8) continue
       const kind = pick(pinch)
       const radius = kind === 'barrel' ? 16 : kind === 'rock' ? 22 : kind === 'palm' ? 16 : kind === 'pine' ? 26 : 20
       if (!open(px, py, radius)) continue

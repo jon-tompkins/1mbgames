@@ -15,7 +15,7 @@ import {
   getLevel,
 } from './content'
 import { bonusGold, bonusLives, towerPerk } from './armory'
-import { airOffset, dist, dist2, distToPath, mulberry32, pointAt, sideLane, WORLD } from './geom'
+import { dist, dist2, distToPath, mulberry32, pointAt, WORLD } from './geom'
 import { fieldBlocks } from './terrain'
 import type { AbilityId, Enemy, EnemyId, Match, Shot, Tower, TowerId } from './types'
 
@@ -179,17 +179,17 @@ function note(match: Match, kind: EnemyId) {
 }
 
 function placeOnPath(match: Match, enemy: Enemy) {
-  const p = pointAt(match.level.path, enemy.dist)
   if (enemy.flying) {
-    const side = match.level.airSide || 1
-    const off = airOffset(match.level.path, enemy.dist) * side + enemy.lane
+    const route = match.level.air
+    const p = pointAt(route, enemy.dist)
     const nx = Math.cos(p.angle + Math.PI / 2)
     const ny = Math.sin(p.angle + Math.PI / 2)
-    enemy.x = p.x + nx * off
-    enemy.y = p.y + ny * off
+    enemy.x = p.x + nx * enemy.lane
+    enemy.y = p.y + ny * enemy.lane
     enemy.angle = p.angle
     return
   }
+  const p = pointAt(match.level.path, enemy.dist)
   enemy.angle = p.angle
   if (enemy.lane !== 0) {
     const nx = Math.cos(p.angle + Math.PI / 2)
@@ -215,7 +215,9 @@ function spawnEnemy(match: Match, kind: EnemyId, wave: number, atDist: number, s
     id: uid(match),
     kind,
     wave,
-    dist: Math.max(0, atDist),
+    dist: def.flying
+      ? Math.min(level.air.total * 0.86, Math.max(0, atDist) * (level.air.total / Math.max(1, level.path.total)))
+      : Math.max(0, atDist),
     x: 0,
     y: 0,
     angle: 0,
@@ -228,7 +230,7 @@ function spawnEnemy(match: Match, kind: EnemyId, wave: number, atDist: number, s
     reward,
     leak: def.leak,
     flying: def.flying,
-    lane: def.flying ? ((match.nextId % 5) - 2) * 28 : 0,
+    lane: def.flying ? ((match.nextId % 3) - 1) * 12 : 0,
     radius: def.radius,
     slowT: 0,
     slowMul: 1,
@@ -352,7 +354,7 @@ export function callWave(match: Match, auto = false): boolean {
 
 export function placeBlock(match: Match, x: number, y: number): string | null {
   if (x < 28 || y < 28 || x > WORLD.w - 28 || y > WORLD.h - 28) return 'Off the field'
-  if (distToPath(match.level.path, { x, y }).d < 46) return 'On the road'
+  if (distToPath(match.level.path, { x, y }).d < 58) return 'On the road'
   for (const tower of match.towers) {
     if (dist(tower, { x, y }) < 52) return 'Too close to a tower'
   }
@@ -741,8 +743,9 @@ function tickEnemies(match: Match, dt: number) {
       continue
     }
     slow = Math.max(0.22, slow)
+    const route = enemy.flying ? match.level.air : path
     enemy.dist += enemy.speed * slow * dt
-    if (enemy.dist >= path.total) {
+    if (enemy.dist >= route.total) {
       enemy.alive = false
       enemy.leaked = true
       match.lives -= enemy.leak

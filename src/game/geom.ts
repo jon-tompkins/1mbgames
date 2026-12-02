@@ -128,25 +128,6 @@ export function samplePath(path: Path, step: number): PathPoint[] {
   return out
 }
 
-export function airOffset(path: Path, dist: number): number {
-  const fade = Math.min(dist, Math.max(0, path.total - dist))
-  if (fade >= 90) return 18
-  return (18 * fade) / 90
-}
-
-export function sideLane(path: Path, dist: number, offset: number): PathPoint {
-  const p = pointAt(path, dist)
-  const back = pointAt(path, Math.max(0, dist - 90))
-  const fore = pointAt(path, Math.min(path.total, dist + 90))
-  const ang = Math.atan2(
-    Math.sin(back.angle) + Math.sin(p.angle) + Math.sin(fore.angle),
-    Math.cos(back.angle) + Math.cos(p.angle) + Math.cos(fore.angle),
-  )
-  const nx = Math.cos(ang + Math.PI / 2)
-  const ny = Math.sin(ang + Math.PI / 2)
-  return { x: p.x + nx * offset, y: p.y + ny * offset, angle: ang }
-}
-
 export function mulberry32(seed: number): () => number {
   let a = seed >>> 0
   return () => {

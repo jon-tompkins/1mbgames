@@ -228,7 +228,7 @@ function contentFrame(ctx: Ctx, match: Match, inset = { l: 0, r: 0, t: 0, b: 0 }
   let minY = Infinity
   let maxX = -Infinity
   let maxY = -Infinity
-  for (const point of match.level.path.pts) {
+  for (const point of match.level.path.pts.concat(match.level.air.pts)) {
     minX = Math.min(minX, point.x)
     minY = Math.min(minY, point.y)
     maxX = Math.max(maxX, point.x)

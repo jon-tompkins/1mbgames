@@ -867,7 +867,7 @@ function howHtml(): string {
         <h3>Building</h3>
         <p>Pick a weapon from the bar at the bottom. Drag it onto open ground, or tap it, then tap the ground. Roads, trees, rocks, and other towers block the spot. The ring is its range. Upgrade twice, or sell for 60%.</p>
         <h3>Sky</h3>
-        <p>Aircraft follow the pale dashed lane, not the road. Cannon, mortar, and cryo cannot touch them. Flak and missiles only hit the lane. Gatling and the rifle hit both, softer in the sky.</p>
+        <p>Aircraft fly their own loop across the field, marked with a pale dash. They do not follow the road. Cannon, mortar, and cryo cannot touch them. Flak and missiles only hit the sky. Gatling and the rifle hit both, softer on aircraft.</p>
       </div>
       <div>
         <h3>Waves</h3>

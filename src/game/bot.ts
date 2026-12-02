@@ -108,6 +108,23 @@ function countKind(match: Match, kind: TowerId): number {
   return n
 }
 
+function skyPads(match: Match): Vec[] {
+  const out: Vec[] = []
+  const air = match.level.air
+  for (let d = 60; d < air.total - 50; d += 120) {
+    const p = pointAt(air, d)
+    const nx = Math.cos(p.angle + Math.PI / 2)
+    const ny = Math.sin(p.angle + Math.PI / 2)
+    for (const gap of [76, 112]) {
+      for (const side of [-1, 1]) {
+        const spot = { x: p.x + nx * side * gap, y: p.y + ny * side * gap }
+        if (!placeBlock(match, spot.x, spot.y)) out.push(spot)
+      }
+    }
+  }
+  return out
+}
+
 function sites(match: Match): Vec[] {
   const pads: Vec[] = []
   for (const slot of match.level.slots) {
@@ -136,7 +153,9 @@ function bestSlot(match: Match, kind: TowerId): Vec | null {
   const samples = match.level.samples
   let best: Vec | null = null
   let bestScore = -Infinity
-  for (const slot of sites(match)) {
+  const sky = kind === 'flak' || kind === 'sam'
+  const pads = sky ? skyPads(match).concat(sites(match)) : sites(match)
+  for (const slot of pads) {
     if (kind === 'press') {
       let cov = 0
       for (const p of samples) if (dist2(slot, p) < 130 * 130) cov++
@@ -162,7 +181,8 @@ function bestSlot(match: Match, kind: TowerId): Vec | null {
     }
     let score = 0
     const r2 = range * range
-    for (const p of samples) {
+    const lanes = sky ? match.level.airSamples : samples
+    for (const p of lanes) {
       if (dist2(slot, p) > r2) continue
       score += 1
       let covered = false

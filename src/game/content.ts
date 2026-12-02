@@ -1,4 +1,4 @@
-import { buildPath, distToPath, pointAt, samplePath, sideLane, type Vec } from './geom'
+import { buildPath, distToPath, pointAt, samplePath, type Vec } from './geom'
 import type {
   AbilityId,
   Cue,
@@ -830,40 +830,84 @@ function generateSlots(def: LevelDef, path: ReturnType<typeof buildPath>): Vec[]
   return out
 }
 
-function airSide(road: ReturnType<typeof buildPath>, slots: Vec[]): number {
-  let pos = 0
-  let neg = 0
-  for (const slot of slots) {
-    const hit = distToPath(road, slot)
-    const p = pointAt(road, hit.along)
-    const nx = Math.cos(p.angle + Math.PI / 2)
-    const ny = Math.sin(p.angle + Math.PI / 2)
-    const side = (slot.x - p.x) * nx + (slot.y - p.y) * ny
-    if (side >= 0) pos++
-    else neg++
+function pushOffRoad(road: ReturnType<typeof buildPath>, spot: Vec, gap: number): Vec {
+  let x = spot.x
+  let y = spot.y
+  for (let i = 0; i < 3; i++) {
+    const hit = distToPath(road, { x, y })
+    if (hit.d >= gap) break
+    const dx = x - hit.x
+    const dy = y - hit.y
+    const len = Math.hypot(dx, dy) || 1
+    x = hit.x + (dx / len) * gap
+    y = hit.y + (dy / len) * gap
   }
-  return pos >= neg ? 1 : -1
+  return {
+    x: Math.max(80, Math.min(1200, x)),
+    y: Math.max(64, Math.min(656, y)),
+  }
 }
 
-function airCorridor(road: ReturnType<typeof buildPath>, side: number): ReturnType<typeof buildPath> {
-  const lane: Vec[] = []
-  for (let d = 0; d <= road.total; d += 22) {
-    const at = Math.min(road.total, d)
-    const fade = Math.min(at, Math.max(0, road.total - at))
-    const off = (fade >= 90 ? 70 : (70 * fade) / 90) * side
-    lane.push(sideLane(road, at, off))
+/** A loop across open ground. It leaves the road start and returns at the base. */
+function skyRoute(points: Vec[], index: number): ReturnType<typeof buildPath> {
+  const road = buildPath(points)
+  const start = points[0] ?? { x: 40, y: 120 }
+  const end = points[points.length - 1] ?? { x: 1200, y: 560 }
+  const rings: Vec[][] = [
+    [
+      { x: 180, y: 72 },
+      { x: 640, y: 56 },
+      { x: 1100, y: 96 },
+      { x: 1200, y: 360 },
+      { x: 900, y: 648 },
+      { x: 420, y: 656 },
+      { x: 96, y: 400 },
+    ],
+    [
+      { x: 150, y: 640 },
+      { x: 640, y: 664 },
+      { x: 1140, y: 580 },
+      { x: 1208, y: 300 },
+      { x: 880, y: 64 },
+      { x: 360, y: 72 },
+      { x: 88, y: 280 },
+    ],
+    [
+      { x: 240, y: 80 },
+      { x: 760, y: 52 },
+      { x: 1180, y: 220 },
+      { x: 1080, y: 560 },
+      { x: 480, y: 664 },
+      { x: 120, y: 460 },
+    ],
+  ]
+  const ring = (rings[index % rings.length] ?? rings[0]!).map((spot) => pushOffRoad(road, spot, 160))
+  const crossing = (along: number, sign: number): Vec => {
+    const p = pointAt(road, along)
+    const nx = Math.cos(p.angle + Math.PI / 2)
+    const ny = Math.sin(p.angle + Math.PI / 2)
+    return { x: p.x + nx * sign * 80, y: p.y + ny * sign * 80 }
   }
-  return buildPath(lane)
+  const sign = index % 2 === 0 ? 1 : -1
+  const mid = [
+    ring[0]!,
+    ring[1]!,
+    crossing(road.total * 0.34, sign),
+    ring[2]!,
+    ring[3]!,
+    crossing(road.total * 0.62, -sign),
+    ...ring.slice(4),
+  ]
+  return buildPath([start, ...mid, end])
 }
 
 export function prepareLevel(def: LevelDef): PreparedLevel {
   const path = buildPath(def.points)
   const slots = generateSlots(def, path)
-  const side = airSide(path, slots)
-  const air = airCorridor(path, side)
+  const air = skyRoute(def.points, def.index)
   const samples = samplePath(path, 12)
   const airSamples = samplePath(air, 16)
-  return { ...def, path, air, airSamples, airSide: side, slots, samples }
+  return { ...def, path, air, airSamples, slots, samples }
 }
 
 let cache: PreparedLevel[] | null = null
