@@ -6,32 +6,33 @@ import {
   kindOf, colorOf, sqToAlg,
 } from "./chess.js";
 
-const KEY = "pocket-mate";
+const KEY = "pocket-mate-2";
 const THEME = {
-  m1: "Mate in 1", m2: "Mate in 2", fork: "Fork", pin: "Pin", skewer: "Skewer",
-  disc: "Discovery", remove: "Remove the guard", end: "Endgame",
+  m1: "Mate in 1", m2: "Mate in 2", m3: "Mate in 3", fork: "Fork", pin: "Pin", skewer: "Skewer",
+  disc: "Discovery", remove: "Remove the guard", end: "Endgame", castle: "Castling", ep: "En passant",
 };
 const PACKS = [
   { id: "m1", name: "Mate in 1", themes: ["m1"], blurb: "One clean blow." },
   { id: "m2", name: "Mate in 2", themes: ["m2"], blurb: "Two moves. No exits." },
-  { id: "fork", name: "Forks", themes: ["fork"], blurb: "One piece, two problems." },
+  { id: "m3", name: "Mate in 3", themes: ["m3"], blurb: "Three checks, then quiet." },
+  { id: "fork", name: "Forks", themes: ["fork", "ep"], blurb: "One piece, two problems." },
   { id: "pin", name: "Pins & Skewers", themes: ["pin", "skewer", "disc", "remove"], blurb: "Lines that will not let go." },
-  { id: "end", name: "Endgames", themes: ["end"], blurb: "When only the kings remain." },
+  { id: "end", name: "Endgames", themes: ["end", "castle"], blurb: "Kings, rooks, and the last word." },
 ];
-const BUDGET = { m1: 35000, m2: 70000, fork: 50000, pin: 50000, skewer: 50000, disc: 55000, remove: 55000, end: 50000 };
+const BUDGET = { m1: 40000, m2: 75000, m3: 110000, fork: 55000, pin: 55000, skewer: 55000, disc: 60000, remove: 60000, end: 55000, castle: 50000, ep: 50000 };
 const PATHS = {
-  1: `<circle cx="50" cy="24" r="11"/><path d="M38 40h24l7 30H31z"/><rect x="27" y="72" width="46" height="12" rx="4"/>`,
-  2: `<path d="M16 86h62v-12H64L60 58l16-8 6-14-6-12-14-6-8 12-10-8-12 10-8 16c-8 6-12 16-8 26l6 10H16z"/><circle class="eye" cx="66" cy="30" r="3.4"/>`,
-  3: `<circle cx="50" cy="10" r="5"/><polygon points="50,16 66,36 72,72 28,72 34,36"/><path class="slit" d="M50 32v22"/><rect x="26" y="72" width="48" height="12" rx="4"/>`,
-  4: `<rect x="18" y="16" width="16" height="18"/><rect x="42" y="16" width="16" height="18"/><rect x="66" y="16" width="16" height="18"/><rect x="18" y="30" width="64" height="40"/><rect x="14" y="72" width="72" height="13" rx="3"/>`,
-  5: `<circle cx="16" cy="30" r="10"/><circle cx="50" cy="14" r="10"/><circle cx="84" cy="30" r="10"/><path d="M18 36h64l-10 36H28z"/><rect x="22" y="74" width="56" height="12" rx="4"/>`,
-  6: `<rect x="42" y="0" width="16" height="30"/><rect x="26" y="8" width="48" height="14"/><rect x="30" y="24" width="40" height="46" rx="8"/><rect x="22" y="72" width="56" height="13" rx="4"/>`,
+  1: `<circle cx="50" cy="22" r="12"/><path d="M36 38h28c2 10 8 22 8 34H28c0-12 6-24 8-34z"/><rect x="24" y="74" width="52" height="12" rx="5"/>`,
+  2: `<path d="M14 80h58v-8H58c2-6 10-10 14-18 4-8 2-18-6-22 6-2 10-10 6-16-4-8-16-8-20-2l-6-8c-2-4-8-6-12-2-6 4-4 12 0 14-10 2-16 12-14 22 2 8 8 12 8 18v6H14z"/><circle class="eye" cx="58" cy="26" r="3.5"/>`,
+  3: `<circle cx="50" cy="11" r="6"/><path fill-rule="evenodd" d="M50 18c-16 14-22 32-18 52h36c4-20-2-38-18-52zM46 40h8v18h-8z"/><rect x="26" y="74" width="48" height="12" rx="5"/>`,
+  4: `<path d="M18 22h14v12h8V22h12v12h8V22h14v20c0 4-4 8-8 10v20H26V52c-4-2-8-6-8-10z"/><rect x="16" y="74" width="68" height="12" rx="5"/>`,
+  5: `<circle cx="18" cy="28" r="9"/><circle cx="50" cy="12" r="9"/><circle cx="82" cy="28" r="9"/><path d="M16 34c10 8 18 16 20 40h28c2-24 10-32 20-40-8 12-22 14-34 14S24 46 16 34z"/><rect x="22" y="74" width="56" height="12" rx="5"/>`,
+  6: `<path d="M42 2h16v12h12v14H58v8H42v-8H30V14h12z"/><path d="M28 40c4 2 8 14 10 34h24c2-20 6-32 10-34-4 10-14 12-22 12s-18-2-22-12z"/><rect x="22" y="74" width="56" height="12" rx="5"/>`,
 };
 
 const mem = {};
 const app = document.querySelector("#app");
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-const MOVE_MS = reduce ? 16 : 170;
+const MOVE_MS = reduce ? 16 : 210;
 let audioCtx = null;
 let profile = load();
 const pieceEls = new Map();
@@ -165,6 +166,11 @@ function homeHTML() {
     </header>
     <div class="preview" aria-hidden="true"><div class="frame"><div class="board nocoord">${miniBoard()}</div></div></div>
     <button class="go" data-act="play">Play</button>
+    <div class="row tiers">
+      <button class="ghost" data-act="band" data-lo="0" data-hi="900">Warmup</button>
+      <button class="ghost" data-act="band" data-lo="900" data-hi="1250">Club</button>
+      <button class="ghost" data-act="band" data-lo="1250" data-hi="3000">Sharp</button>
+    </div>
     <p class="rankline">${rankName(profile.rating)} · <b>${profile.rating}</b></p>
     <button class="daily" data-act="daily">
       <span><small>Today's puzzle</small><strong>${THEME[daily.theme]}</strong></span>
@@ -212,7 +218,7 @@ function buildPlay() {
   app.innerHTML = `<section class="play">
     <div class="board-wrap"><div class="frame"><div class="board ${profile.settings.coords ? "" : "nocoord"}" id="board"
       data-id="${p.id}" data-fen="" data-phase="player" data-ply="0" data-mistakes="0" data-hints="0" data-maxstars="3">
-      <div class="squares"></div><div class="pieces"></div>
+      <div class="squares"></div><div class="rays"></div><div class="pieces"></div>
       <div class="promo" id="promo" hidden></div>
     </div></div></div>
     <div class="panel">
@@ -228,8 +234,8 @@ function buildPlay() {
       <p class="status" id="status" role="status"></p>
       <div class="actions">
         <button class="wide" data-act="hint">Hint</button>
-        <button class="ghost" data-act="flip" aria-label="Flip board">Flip</button>
-        <button class="ghost" data-act="giveup">Give up</button>
+        <button class="ghost" data-act="retry">Retry</button>
+        <button class="ghost" data-act="solve">Solution</button>
       </div>
       <div class="sheet" id="sheet" hidden></div>
     </div>
@@ -278,6 +284,11 @@ function paintSquares() {
   const buttons = document.querySelectorAll(".sq");
   const turn = S.pos.turn;
   const king = inCheck(S.pos) ? kingSquare(S.pos, turn) : -1;
+  const rays = document.querySelector(".rays");
+  if (rays) rays.innerHTML = "";
+  const sel = S.selected != null ? S.pos.sq[S.selected] : 0;
+  const slider = sel && (kindOf(sel) === 3 || kindOf(sel) === 4 || kindOf(sel) === 5);
+  const quiet = new Map();
   buttons.forEach((btn, i) => {
     const col = i % 8;
     const row = (i / 8) | 0;
@@ -292,7 +303,13 @@ function paintSquares() {
     if (sq === king) btn.classList.add("check");
     if (S.keyCursor && sq === S.cursor) btn.classList.add("cursor");
     const hit = S.legal.find((m) => m.t === sq);
-    if (hit) btn.classList.add("legal", S.pos.sq[sq] ? "cap" : "x");
+    if (hit && slider && !S.pos.sq[sq]) {
+      const df = Math.sign((sq & 7) - (S.selected & 7));
+      const dr = Math.sign((sq >> 3) - (S.selected >> 3));
+      const key = df + ":" + dr;
+      const prev = quiet.get(key);
+      if (!prev || distSq(S.selected, sq) > distSq(S.selected, prev)) quiet.set(key, sq);
+    } else if (hit) btn.classList.add("legal", S.pos.sq[sq] ? "cap" : "x");
     btn.setAttribute("aria-label", label(sq));
     btn.tabIndex = sq === S.cursor ? 0 : -1;
     btn.querySelectorAll(".coord").forEach((n) => n.remove());
@@ -310,6 +327,31 @@ function paintSquares() {
       btn.appendChild(rank);
     }
   });
+  if (rays && S.selected != null) {
+    for (const to of quiet.values()) drawRay(rays, S.selected, to);
+  }
+}
+function distSq(a, b) {
+  return Math.max(Math.abs((a & 7) - (b & 7)), Math.abs((a >> 3) - (b >> 3)));
+}
+function drawRay(host, from, to) {
+  const a = xy(from);
+  const b = xy(to);
+  const x1 = (a.x + 0.5) * 12.5;
+  const y1 = (a.y + 0.5) * 12.5;
+  const x2 = (b.x + 0.5) * 12.5;
+  const y2 = (b.y + 0.5) * 12.5;
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len = Math.hypot(dx, dy);
+  const ang = Math.atan2(dy, dx);
+  const el = document.createElement("i");
+  el.className = "ray";
+  el.style.left = `${x1 + Math.cos(ang) * 5}%`;
+  el.style.top = `${y1 + Math.sin(ang) * 5}%`;
+  el.style.width = `${Math.max(0, len - 6)}%`;
+  el.style.transform = `rotate(${ang * 180 / Math.PI}deg)`;
+  host.appendChild(el);
 }
 
 function rebuildPieces() {
@@ -460,7 +502,7 @@ async function right(move) {
   S.hintFrom = null;
   S.hintTo = null;
   if (S.puzzle.moves[S.ply] && uciOf(move) !== S.puzzle.moves[S.ply]) S.onLine = false;
-  await playMove(move, true);
+  await playMove(move, true, true);
   S.ply++;
   if (S.puzzle.mateIn) S.mateLeft--;
   if (isCheckmate(S.pos) || S.ply >= S.puzzle.moves.length) return finish(true);
@@ -519,7 +561,7 @@ async function wrong(move) {
   updateHud();
 }
 
-async function playMove(move, mine) {
+async function playMove(move, mine, good) {
   const before = S.pos;
   const capSq = capturedSquare(before, move);
   const mover = pieceEls.get(move.f);
@@ -559,7 +601,8 @@ async function playMove(move, mine) {
   S.pos = next;
   S.last = { f: move.f, t: move.t };
   paintSquares();
-  if (capSq >= 0) audio.capture();
+  if (good) audio.right();
+  else if (capSq >= 0) audio.capture();
   else audio.move();
   if (inCheck(S.pos)) audio.check();
   if (mine) try { navigator.vibrate?.(12); } catch { /* unsupported */ }
@@ -686,7 +729,8 @@ function showSheet(solved, stars, delta) {
   sheet.innerHTML = `<h2>${solved ? praise() : "Shown."}</h2>
     <div class="bigstars" aria-label="${stars} stars">${[0, 1, 2].map((i) => star(i < stars)).join("")}</div>
     <p>${line} <span class="delta ${delta >= 0 ? "up" : "down"}">${sign}</span> · ${profile.rating}</p>
-    <button class="next wide" data-act="next">${S.mode === "daily" ? "Done" : "Next puzzle"}</button>`;
+    <div class="row"><button class="ghost" data-act="retry">Retry</button>
+    <button class="next wide" data-act="next">${S.mode === "daily" ? "Done" : "Next"}</button></div>`;
 }
 function praise() {
   const t = S.puzzle.theme;
@@ -751,7 +795,20 @@ function onClick(e) {
     return;
   }
   if (act === "hint") return hint();
-  if (act === "giveup") return giveUp();
+  if (act === "solve") return giveUp();
+  if (act === "retry") {
+    if (!S.puzzle || S.phase === "anim" || S.phase === "threat") return;
+    return startPuzzle(S.puzzle, S.mode, S.pack);
+  }
+  if (act === "band") {
+    const lo = Number(t.dataset.lo);
+    const hi = Number(t.dataset.hi);
+    const pool = allPuzzles().filter((p) => p.rating >= lo && p.rating < hi);
+    const open = pool.filter((p) => !profile.solved[p.id]);
+    const list = (open.length ? open : pool).sort((a, b) => a.rating - b.rating || a.id - b.id);
+    if (!list.length) return;
+    return startPuzzle(list[profile.games % list.length], "rated");
+  }
   if (act === "flip") {
     S.manual = orient() === "w" ? "b" : "w";
     paintSquares();
@@ -786,8 +843,10 @@ function onDown(e) {
   if (sq < 0) return;
   const piece = S.pos.sq[sq];
   if (piece && colorOf(piece) === S.pos.turn) {
+    const board = document.getElementById("board");
+    try { board.setPointerCapture(e.pointerId); } catch { /* pointer already released */ }
     S.drag = {
-      id: e.pointerId, sq, el: pieceEls.get(sq), x: e.clientX, y: e.clientY, moved: false,
+      id: e.pointerId, sq, el: pieceEls.get(sq), x: e.clientX, y: e.clientY, moved: false, board,
     };
     if (S.drag.el) S.drag.el.classList.add("drag");
     S.selected = sq;
@@ -814,6 +873,7 @@ function onUp(e) {
   if (!S.drag || e.pointerId !== S.drag.id) return;
   const drag = S.drag;
   S.drag = null;
+  try { if (drag.board?.hasPointerCapture?.(e.pointerId)) drag.board.releasePointerCapture(e.pointerId); } catch { /* already released */ }
   if (drag.el) drag.el.classList.remove("drag");
   const sq = sqFromPoint(e);
   if (!drag.moved) {
@@ -845,6 +905,16 @@ function onKey(e) {
   const k = e.key;
   if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " ", "Enter"].includes(k)) e.preventDefault();
   if (k === "h" || k === "H") return hint();
+  if (k === "r" || k === "R") {
+    if (S.puzzle && S.phase === "player") startPuzzle(S.puzzle, S.mode, S.pack);
+    return;
+  }
+  if ((k === "f" || k === "F") && S.phase === "player") {
+    S.manual = orient() === "w" ? "b" : "w";
+    rebuildPieces();
+    paintSquares();
+    return;
+  }
   if (k === "m" || k === "M") {
     profile.settings.sound = !profile.settings.sound;
     save();
@@ -1029,4 +1099,5 @@ const audio = {
     [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.16, "triangle", 0.06), i * 90));
   },
   fail() { tone(320, 0.12, "sawtooth", 0.03, 160); },
+  right() { tone(698, 0.06, "sine", 0.045); setTimeout(() => tone(880, 0.08, "sine", 0.04), 55); },
 };

@@ -26,7 +26,7 @@ export function checkPuzzle(p) {
   const s = parseFen(p.fen);
   const pieces = playable(s);
   if (!pieces) return "illegal position";
-  if (pieces > 14) return "too crowded";
+  if (pieces > 26) return "too crowded";
   const ucis = p.moves;
   if (!ucis?.length) return "no moves";
   const moves = ucis.map(uciToMove);
@@ -34,7 +34,7 @@ export function checkPuzzle(p) {
   if (legal0.length < 2) return "no choice";
 
   if (p.mateIn > 0) {
-    if (p.mateIn !== 1 && p.mateIn !== 2) return "bad mate distance";
+    if (p.mateIn < 1 || p.mateIn > 3) return "bad mate distance";
     if (ucis.length !== p.mateIn * 2 - 1) return "mate line length";
     if (p.mateIn > 1 && forcesMate(s, p.mateIn - 1)) return "shorter mate";
     const uniq = uniqueMateMove(s, p.mateIn);
@@ -52,13 +52,13 @@ export function checkPuzzle(p) {
       if (i % 2 === 0 && i < moves.length - 1 && isCheckmate(cur)) return "mated too soon";
     }
     if (!isCheckmate(cur)) return "not checkmate";
-    if (p.mateIn === 2) {
+    if (p.mateIn > 1) {
       const after = clone(s);
       make(after, moves[0]);
       for (const r of legalMoves(after)) {
         const n = clone(after);
         make(n, r);
-        if (!isCheckmate(n) && !forcesMate(n, 1)) return "unforced";
+        if (!isCheckmate(n) && !forcesMate(n, p.mateIn - 1)) return "unforced";
       }
     }
     return null;
@@ -73,7 +73,8 @@ export function checkPuzzle(p) {
   if (mine.sc < 9000 && mine.sc < stand + 3) return "gain too small";
   const firstCap = VAL[s.sq[moves[0].t]] || 0;
   if (firstCap >= 5 && p.theme !== "remove") return "opens on a heavy capture";
-  if (kindOf(s.sq[moves[0].f]) === 6) return "king move tactic";
+  const castle = kindOf(s.sq[moves[0].f]) === 6 && Math.abs((moves[0].t & 7) - (moves[0].f & 7)) === 2;
+  if (kindOf(s.sq[moves[0].f]) === 6 && !castle) return "king move tactic";
 
   const cur = clone(s);
   for (let i = 0; i < moves.length; i++) {

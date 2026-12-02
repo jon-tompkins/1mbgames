@@ -1,6 +1,6 @@
 # Pocket Mate
 
-A pocket tactics game: mate in one, mate in two, forks, pins, skewers, discoveries, and endgames. No accounts, no network, no engine download. Everything you need is in one HTML file after the build.
+A pocket tactics game: mates in one, two, and three, plus forks, pins, skewers, discoveries, and a few castling and en passant puzzles. No accounts, no network, no engine download. The build is one HTML file.
 
 ## Play locally
 

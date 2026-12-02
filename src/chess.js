@@ -430,16 +430,29 @@ export function forcedLine(s, movesLeft) {
       }
       if (left > 1) {
         const replies = legalMoves(s);
+        if (!replies.length) { unmake(s, m, u); continue; }
+        let all = true;
+        let sample = null;
+        let sampleUndo = null;
         for (const r of replies) {
           const u2 = make(s, r);
-          const survives = !forcesMate(s, left - 1);
-          if (survives) { unmake(s, r, u2); continue; }
-          line.push(uciOf(m), uciOf(r));
+          if (!forcesMate(s, left - 1)) {
+            all = false;
+            unmake(s, r, u2);
+            break;
+          }
+          if (!sample) { sample = r; sampleUndo = u2; }
+          else unmake(s, r, u2);
+        }
+        if (all && sample) {
+          line.push(uciOf(m), uciOf(sample));
           const ok = fill(left - 1);
-          if (ok) { unmake(s, r, u2); unmake(s, m, u); return true; }
+          unmake(s, sample, sampleUndo);
+          unmake(s, m, u);
+          if (ok) return true;
           line.pop();
           line.pop();
-          unmake(s, r, u2);
+          continue;
         }
       }
       unmake(s, m, u);

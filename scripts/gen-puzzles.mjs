@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import {
-  algToSq, sqToAlg, toFen, parseFen, clone, legalMoves, make, uciOf, uciToMove,
+  algToSq, sqToAlg, toFen, parseFen, clone, legalMoves, make, unmake, uciOf, uciToMove,
   sameMove, inCheck, isCheckmate, forcedLine, isAttacked, kindOf, VAL,
   ascii, materialWhite,
 } from "../src/chess.js";
@@ -71,9 +71,43 @@ function remember(pattern) {
   patCount.set(pattern, (patCount.get(pattern) || 0) + 1);
 }
 
+function census(s) {
+  let pieces = 0, pawns = 0;
+  for (const p of s.sq) {
+    if (!p) continue;
+    pieces++;
+    if (p === 1 || p === 7) pawns++;
+  }
+  return { pieces, pawns };
+}
+function richEnough(s) {
+  const { pieces, pawns } = census(s);
+  return pieces >= 8 && pieces <= 24 && pawns >= 2;
+}
+function hasCheck(s) {
+  const ms = legalMoves(s);
+  for (const m of ms) {
+    const u = make(s, m);
+    const yes = inCheck(s);
+    unmake(s, m, u);
+    if (yes) return true;
+  }
+  return false;
+}
+
+function campOk(s, theme) {
+  if (theme === "castle") return true;
+  const them = s.turn ^ 1;
+  const k = them === 0 ? s.sq.indexOf(6) : s.sq.indexOf(12);
+  const rank = k >> 3;
+  if (s.turn === 0 && rank <= 1) return false;
+  if (s.turn === 1 && rank >= 6) return false;
+  return true;
+}
+
 function consider(theme, pattern, s, moves, mateIn, cap) {
   if (patternCap(pattern, cap)) return false;
-  if (!playable(s)) return false;
+  if (!playable(s) || !richEnough(s) || !campOk(s, theme)) return false;
   const fen = toFen(s);
   if (seen.has(fen)) return false;
   const puzzle = { theme, mateIn, fen, moves };
@@ -95,17 +129,32 @@ function sacrifice(s, moves) {
 function acceptMate(s, mateIn, theme, pattern, cap) {
   if (patternCap(pattern, cap)) return false;
   const pieces = playable(s);
-  if (!pieces || pieces > 12) return false;
+  if (!pieces || pieces > 24) return false;
   if (legalMoves(s).length < 3) return false;
   const line = forcedLine(s, mateIn);
   if (!line) return false;
-  const mover = s.sq[uciToMove(line[0]).f];
-  if (theme !== "end" && kindOf(mover) === 6) return false;
-  const fen = toFen(s);
+  let pos = s;
+  let ln = line;
+  if (!richEnough(s)) {
+    let found = null;
+    for (const d of dress(s, new Set())) {
+      if (!richEnough(d)) continue;
+      const dl = forcedLine(d, mateIn);
+      if (dl && dl[0] === line[0]) { found = d; ln = dl; break; }
+    }
+    if (!found) return false;
+    pos = found;
+  }
+  const mover = pos.sq[uciToMove(ln[0]).f];
+  const castled = kindOf(mover) === 6 && Math.abs((uciToMove(ln[0]).t & 7) - (uciToMove(ln[0]).f & 7)) === 2;
+  if (kindOf(mover) === 6 && theme !== "end" && theme !== "castle" && !castled) return false;
+  if (theme === "castle" && !castled) return false;
+  if (!campOk(pos, theme)) return false;
+  const fen = toFen(pos);
   if (seen.has(fen)) return false;
   seen.add(fen);
   remember(pattern);
-  book.push({ theme, mateIn, fen, moves: line, pattern, spice: sacrifice(s, line) ? 1 : 0 });
+  book.push({ theme, mateIn, fen, moves: ln, pattern, spice: sacrifice(pos, ln) ? 1 : 0 });
   return true;
 }
 
@@ -828,7 +877,7 @@ function genEp() {
               if (!playable(s)) continue;
               const move = { f: wp, t: ep, p: 0 };
               if (patternCap("ep", 3)) return;
-              addTactic("fork", "ep", s, move, hs, 3, [wp, bp, ep, k, wk, hs]);
+              addTactic("ep", "ep", s, move, hs, 6, [wp, bp, ep, k, wk, hs]);
             }
           }
         }
@@ -838,22 +887,78 @@ function genEp() {
 }
 
 function genCastleMate() {
-  // Castling rook delivers mate along a file or rank.
-  const rights = [
-    { castle: 1, k: 4, dest: 6, rook: 7 },
-    { castle: 2, k: 4, dest: 2, rook: 0 },
+  // O-O / O-O-O is the only mate. Pawns box the enemy king; a queen covers the rest.
+  const wings = [
+    { castle: 1, rook: "h1", king: "e1", enemy: "f8", pawns: ["e7", "g7", "h7", "d7"], extras: ["a2", "b2", "c2", "f2", "g2", "h2"] },
+    { castle: 2, rook: "a1", king: "e1", enemy: "d8", pawns: ["c7", "e7", "b7", "a7"], extras: ["a2", "b2", "c2", "e2", "f2", "h2"] },
   ];
-  for (const c of rights) {
-    for (let bk = 0; bk < 64; bk++) {
-      if (bk === c.k || bk === c.rook || bk === c.dest) continue;
-      const s = blank();
-      s.sq[c.k] = 6;
-      s.sq[c.rook] = 4;
-      s.sq[bk] = 12;
-      s.castle = c.castle;
-      // a couple of black pawns so it isn't only a bare castle
-      if (((bk >> 3) > 1) && !s.sq[bk - 8]) s.sq[bk - 8] = 7;
-      acceptMate(s, 1, "end", "castle", 2);
+  const queens = ["h5", "a5", "b4", "c3", "d2", "e2", "g4", "h4", "a4", "b5", "c4", "d3"];
+  for (const w of wings) {
+    for (const q of queens) {
+      if (patternCap("castle", 6)) return;
+      const tokens = ["K" + w.king, "R" + w.rook, "Q" + q, "k" + w.enemy, ...w.pawns.map((p) => "p" + p), ...w.extras.map((p) => "P" + p)];
+      if (new Set(tokens.map((t) => t.slice(1))).size !== tokens.length) continue;
+      const s = place(0, tokens, { castle: w.castle });
+      acceptMate(s, 1, "castle", "castle", 6);
+      acceptMate(s, 2, "castle", "castle", 6);
+    }
+  }
+}
+
+function genEpMate() {
+  for (let f = 0; f < 7; f++) {
+    for (const side of [1, -1]) {
+      const bf = f + side;
+      if (bf < 0 || bf > 7) continue;
+      const wp = 4 * 8 + f;
+      const bp = 4 * 8 + bf;
+      const ep = 5 * 8 + bf;
+      for (const k of [ep + 8, ep - 8, ep + 7, ep + 9, ep - 7, ep - 9]) {
+        if (k < 0 || k > 63 || k === wp || k === bp) continue;
+        if (patternCap("epmate", 6)) return;
+        const s = blank();
+        s.sq[wp] = 1;
+        s.sq[bp] = 7;
+        s.sq[k] = 12;
+        s.ep = ep;
+        s.sq[0] = 6;
+        if (s.sq[0] === 12) s.sq[7] = 6;
+        for (const p of ["a2", "b2", "c2", "f2", "g2", "h2", "a7", "b7", "h7"]) {
+          const sq = algToSq(p);
+          if (!s.sq[sq]) s.sq[sq] = (sq >> 3) >= 4 ? 7 : 1;
+        }
+        if (!playable(s)) continue;
+        const mv = legalMoves(s).find((m) => m.f === wp && m.t === ep);
+        if (!mv) continue;
+        acceptMate(s, 1, "m1", "epmate", 6);
+      }
+    }
+  }
+}
+
+function genRichBook(stop) {
+  const queens = ["d1", "a4", "h5", "c2", "b3", "e2", "d3", "c4", "f3", "b5", "a5", "h4", "d4", "e4"];
+  const knights = ["f3", "c3", "e5", "d5", "h6", "c6", "f6", "e4", "d2", "g5"];
+  const bases = [
+    ["Kg1", "Rf1", "Ra1", "Pa2", "Pb2", "Pc2", "Pf2", "Pg2", "Ph2", "kg8", "rf8", "pa7", "pb7", "pc7", "pf7", "pg7", "ph7"],
+    ["Kg1", "Re1", "Pa2", "Pb2", "Pc2", "Pf2", "Pg2", "Ph2", "kg8", "qd8", "pa7", "pb7", "pf7", "pg7", "ph7", "ra8"],
+    ["Kc1", "Rd1", "Pa2", "Pb2", "Pc2", "Pe2", "Pf2", "Pg2", "Ph2", "kc8", "rd8", "pa7", "pb7", "pc7", "pe7", "pf7", "ph7"],
+  ];
+  for (const base of bases) {
+    for (const q of queens) {
+      if (stop()) return;
+      for (const n of knights) {
+        if (stop()) return;
+        const tokens = [...base, "Q" + q, "N" + n];
+        if (new Set(tokens.map((t) => t.slice(1))).size !== tokens.length) continue;
+        const s = place(0, tokens);
+        if (!playable(s) || legalMoves(s).length < 4) continue;
+        if (acceptMate(s, 1, "m1", "rich1", 22)) continue;
+        if (!hasCheck(s)) continue;
+        if (acceptMate(s, 2, "m2", "rich2", 18)) continue;
+        if (patternCap("rich3", 14)) continue;
+        acceptMate(s, 3, "m3", "rich3", 14);
+      }
     }
   }
 }
@@ -899,7 +1004,7 @@ function trimBook() {
   for (const p of book) {
     if (!String(p.pattern).endsWith("-b")) continue;
     const n = per.get(p.theme) || 0;
-    if (n < 2) {
+    if (n < 4) {
       keep.add(p);
       per.set(p.theme, n + 1);
     }
@@ -912,14 +1017,17 @@ function trimBook() {
 
 function rateAll() {
   const ranges = {
-    m1: [580, 1100],
-    m2: [900, 1680],
-    fork: [740, 1480],
-    pin: [820, 1500],
-    skewer: [860, 1520],
-    disc: [920, 1560],
-    remove: [980, 1600],
-    end: [620, 1400],
+    m1: [520, 1050],
+    m2: [880, 1550],
+    m3: [1180, 1860],
+    fork: [700, 1450],
+    ep: [860, 1400],
+    pin: [800, 1500],
+    skewer: [840, 1520],
+    disc: [900, 1560],
+    remove: [960, 1600],
+    castle: [980, 1500],
+    end: [640, 1400],
   };
   const groups = new Map();
   for (const p of book) {
@@ -939,7 +1047,7 @@ function rateAll() {
       p.rating = Math.round(lo + (hi - lo) * t);
     });
   }
-  book.sort((a, b) => a.theme.localeCompare(b.theme) || a.rating - b.rating || a.fen.localeCompare(b.fen));
+  book.sort((a, b) => a.rating - b.rating || a.theme.localeCompare(b.theme) || a.fen.localeCompare(b.fen));
 }
 
 function emit() {
@@ -960,8 +1068,44 @@ function emit() {
   console.log("patterns", patterns);
 }
 
+function seedSpecial() {
+  const castles = [
+    "8/ppp5/8/8/8/8/PP3Q1P/2k1K2R w K -",
+    "8/ppp5/8/8/8/8/PP4QP/2k1K2R w K -",
+    "8/ppp5/4Q3/8/8/5k2/PP5P/4K2R w K -",
+  ];
+  for (const fen of castles) {
+    const s = parseFen(fen);
+    const line = forcedLine(s, 1);
+    if (line) consider("castle", "castle", s, line, 1, 6);
+  }
+  const e5 = 36, d5 = 35, ep = 43, rook = 4, bk = 60, wk = 6;
+  let kept = 0;
+  for (let q = 0; q < 64 && kept < 6; q++) {
+    for (let kn = 0; kn < 64 && kept < 6; kn++) {
+      if (new Set([q, kn, e5, d5, ep, rook, bk, wk]).size < 8) continue;
+      const s = blank();
+      s.ep = ep;
+      s.sq[e5] = 1;
+      s.sq[d5] = 7;
+      s.sq[rook] = 4;
+      s.sq[bk] = 12;
+      s.sq[wk] = 6;
+      s.sq[q] = 5;
+      s.sq[kn] = 2;
+      if (!s.sq[51]) s.sq[51] = 7;
+      if (!s.sq[53]) s.sq[53] = 7;
+      for (const p of [8, 9, 15, 48, 55]) if (!s.sq[p]) s.sq[p] = p >= 48 ? 7 : 1;
+      const line = forcedLine(s, 1);
+      if (line && line[0] === "e5d6" && consider("m1", "ep", s, line, 1, 8)) kept++;
+    }
+  }
+}
+
 function main() {
   const t0 = Date.now();
+  seedSpecial();
+  console.log("  seeds", book.length, `${Date.now() - t0}ms`);
   console.log("mate in 1");
   mateBackRank();
   mateSmother();
@@ -988,6 +1132,10 @@ function main() {
   console.log("  qr2", book.length, `${Date.now() - t0}ms`);
   mateTwoRook(budget(8000));
   console.log("  ladder", book.length, `${Date.now() - t0}ms`);
+  genRichBook(budget(45000));
+  console.log("  rich", book.length, `${Date.now() - t0}ms`);
+  genEpMate();
+  console.log("  ep mate", book.length, `${Date.now() - t0}ms`);
 
   console.log("tactics");
   genForks(budget(20000));

@@ -55,6 +55,7 @@ let row = puzzleByFen(fen);
 if (!row || row[0] !== "m2") throw new Error(`expected mate in 2, got ${fen} ${row && row[0]}`);
 const moves = row[4].split(" ");
 await page.locator(`#board [data-sq="${sqIndex(moves[0].slice(0, 2))}"]`).click();
+await shotBoth(page, "desktop");
 await shotBoth(page, "mid-puzzle");
 await page.locator(`#board [data-sq="${sqIndex(moves[0].slice(2, 4))}"]`).click();
 await page.waitForFunction(() => document.querySelector("#board")?.dataset.ply === "2" && document.querySelector("#board")?.dataset.phase === "player");
@@ -65,9 +66,10 @@ await page.locator("#sheet[data-result='1']").waitFor();
 const stars = await page.locator("#sheet").getAttribute("data-stars");
 if (stars !== "3") throw new Error(`expected 3 stars, got ${stars}`);
 await page.waitForTimeout(450);
+await shotBoth(page, "solved");
 await shotBoth(page, "success");
 
-await page.getByRole("button", { name: "Next puzzle" }).click();
+await page.getByRole("button", { name: "Next", exact: true }).click();
 await page.waitForFunction((prev) => document.querySelector("#board")?.dataset.fen !== prev, midFen);
 fen = await boardFen(page);
 row = puzzleByFen(fen);
@@ -90,7 +92,7 @@ if (row[2] === 2) {
 }
 await page.locator("#sheet[data-result='1']").waitFor();
 
-await page.getByRole("button", { name: "Next puzzle" }).click();
+await page.getByRole("button", { name: "Next", exact: true }).click();
 await page.locator("#board[data-phase='player']").waitFor();
 await page.getByRole("button", { name: "Hint" }).click();
 await page.locator("#board .sq.hf").waitFor();
@@ -100,12 +102,12 @@ const hints = await page.locator("#board").getAttribute("data-hints");
 const maxStars = await page.locator("#board").getAttribute("data-maxstars");
 if (hints !== "2" || maxStars !== "1") throw new Error(`hint state ${hints} stars ${maxStars}`);
 
-const before = await page.evaluate(() => localStorage.getItem("pocket-mate"));
+const before = await page.evaluate(() => localStorage.getItem("pocket-mate-2"));
 const saved = JSON.parse(before);
 if (!saved || saved.rating === 800 && saved.games < 1) throw new Error(`rating did not persist in memory: ${before}`);
 await page.reload();
 await page.getByRole("heading", { name: "Pocket Mate" }).waitFor();
-const after = JSON.parse(await page.evaluate(() => localStorage.getItem("pocket-mate")));
+const after = JSON.parse(await page.evaluate(() => localStorage.getItem("pocket-mate-2")));
 if (after.games < 2) throw new Error(`reload lost progress: ${JSON.stringify(after)}`);
 if (!Object.keys(after.solved).length) throw new Error("no solved puzzles stored");
 
@@ -117,7 +119,22 @@ const mobile = await page.locator("#board").boundingBox();
 if (!mobile || mobile.width < 280 || mobile.width > 350) throw new Error(`350 layout board ${JSON.stringify(mobile)}`);
 const sq = mobile.width / 8;
 if (sq < 34) throw new Error(`squares too small ${sq}`);
+await shotBoth(page, "puzzle-350");
 await shotBoth(page, "mobile-350x480");
+const clipped = await page.evaluate(() => {
+  const nodes = [...document.querySelectorAll("button, h1, #board, .status")];
+  const bad = [];
+  for (const n of nodes) {
+    if (n.hidden || n.closest("[hidden]")) continue;
+    const r = n.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2) continue;
+    if (r.top < -1 || r.left < -1 || r.bottom > 481 || r.right > 351) {
+      bad.push(`${n.id || n.className} ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.right)},${Math.round(r.bottom)}`);
+    }
+  }
+  return bad;
+});
+if (clipped.length) throw new Error("350 clipping:\n" + clipped.join("\n"));
 const forkFen = await boardFen(page);
 const fork = puzzleByFen(forkFen);
 await playMove(page, fork[4].split(" ")[0]);
@@ -133,10 +150,30 @@ await page.getByRole("button", { name: "Play" }).click();
 await page.locator("#board").waitFor();
 const land = await page.locator("#board").boundingBox();
 if (!land || land.height < 250) throw new Error(`landscape board ${JSON.stringify(land)}`);
-await page.getByRole("button", { name: "Flip board" }).click();
+await page.keyboard.press("f");
 await page.keyboard.press("h");
 await page.locator("#board .sq.hf").waitFor();
 await shotBoth(page, "landscape-852x393");
+
+await page.setViewportSize({ width: 1280, height: 800 });
+await page.goto(BASE);
+await page.getByRole("button", { name: "Packs" }).click();
+await page.getByRole("button", { name: /Mate in 3/ }).click();
+await page.locator("#board").waitFor();
+const m3fen = await boardFen(page);
+const m3 = puzzleByFen(m3fen);
+if (!m3 || m3[2] !== 3) throw new Error(`expected mate in 3, got ${m3 && m3[0]} ${m3 && m3[2]}`);
+const m3moves = m3[4].split(" ");
+for (let i = 0; i < m3moves.length; i += 2) {
+  await playMove(page, m3moves[i]);
+  if (i + 2 < m3moves.length) {
+    await page.waitForFunction((ply) => {
+      const b = document.querySelector("#board");
+      return b && b.dataset.phase === "player" && b.dataset.ply === String(ply);
+    }, i + 2);
+  }
+}
+await page.locator("#sheet[data-result='1']").waitFor();
 
 const external = requests.filter((u) => !u.startsWith(BASE) && !u.startsWith("data:"));
 if (external.length) throw new Error(`external requests: ${external.join("\n")}`);
