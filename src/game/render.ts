@@ -1,9 +1,9 @@
 import { ENEMIES, TOWERS } from './content'
-import { drawCheeseDoor, drawPad, drawWarFlag } from './draw'
-import { bossAlive, createMatch, towerStats } from './engine'
+import { drawCheeseDoor, drawWarFlag } from './draw'
+import { bossAlive, createMatch, placeBlock, towerStats } from './engine'
 import { pointAt, WORLD, type Vec } from './geom'
 import { drawSprite, spritesLoaded } from './sprites'
-import { fieldBase, fieldProps, paintField } from './terrain'
+import { fieldBase, paintField } from './terrain'
 import type { SpriteName } from './sprite-frames'
 import type { AbilityId, Cue, EnemyId, Match, SceneId, TowerId } from './types'
 
@@ -59,9 +59,6 @@ function bake(match: Match): HTMLCanvasElement {
   const ctx = canvas.getContext('2d')
   if (!ctx) return canvas
   paintField(ctx, match)
-  for (const slot of match.level.slots) drawPad(ctx, slot.x, slot.y, 'idle', 0)
-  const props = fieldProps(match).slice().sort((a, b) => a.y - b.y)
-  for (const prop of props) drawSprite(ctx, prop.name, prop.x, prop.y, prop.h, false)
   baked.set(key, canvas)
   return canvas
 }
@@ -409,17 +406,6 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
     ctx.globalAlpha = 1
   }
 
-  const pulse = 0.5 + Math.sin(view.time * 3) * 0.5
-  const occupied = new Set(match.towers.map((t) => t.slot))
-  const afford = view.placing ? match.gold >= (TOWERS[view.placing]?.cost ?? 0) : true
-  if (view.placing) for (let i = 0; i < match.level.slots.length; i++) {
-    if (occupied.has(i)) continue
-    const slot = match.level.slots[i]!
-    const near = view.hover ? (view.hover.x - slot.x) ** 2 + (view.hover.y - slot.y) ** 2 < 56 * 56 : false
-    const mode = !view.placing ? (near ? 'hot' : 'idle') : !afford ? 'no' : near ? 'hot' : 'go'
-    drawPad(ctx, slot.x, slot.y, mode, pulse)
-  }
-
   for (const trap of match.traps) {
     ctx.beginPath()
     ctx.arc(trap.x, trap.y, trap.r * (0.92 + (trap.life / trap.max) * 0.08), 0, Math.PI * 2)
@@ -621,16 +607,20 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
     })
   }
   if (view.placing && view.hover) {
-    const slotIndex = nearestSlotIndex(match, view.hover)
-    const slot = slotIndex == null ? null : match.level.slots[slotIndex]
-    const at = slot ?? view.hover
+    const at = view.hover
+    const bad = placeBlock(match, at.x, at.y) != null || match.gold < (TOWERS[view.placing]?.cost ?? 0)
     stamps.push({
       y: at.y,
       draw: () => {
         ctx.save()
-        ctx.globalAlpha = 0.6
+        ctx.globalAlpha = bad ? 0.45 : 0.85
         drawSprite(ctx, view.placing!, at.x, at.y, 74, false)
         ctx.restore()
+        ctx.strokeStyle = bad ? '#e23b4a' : '#7ddea0'
+        ctx.lineWidth = 3
+        ctx.beginPath()
+        ctx.arc(at.x, at.y - 6, 22, 0, Math.PI * 2)
+        ctx.stroke()
       },
     })
   }
@@ -640,55 +630,91 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
   void ordered
 
   for (const shot of match.shots) {
+    const aim = Math.atan2(shot.y - shot.originY, shot.x - shot.originX)
     if (shot.mortar) {
-      const arc = Math.sin(Math.min(1, shot.t) * Math.PI) * 18
-      ctx.fillStyle = 'rgba(0,0,0,0.2)'
+      const arc = Math.sin(Math.min(1, shot.t) * Math.PI) * 70
+      ctx.fillStyle = 'rgba(0,0,0,0.22)'
       ctx.beginPath()
-      ctx.ellipse(shot.x, shot.y + 8, 5, 2.5, 0, 0, Math.PI * 2)
+      ctx.ellipse(shot.x, shot.y + 10, 6, 3, 0, 0, Math.PI * 2)
       ctx.fill()
-      ctx.fillStyle = '#f2c14a'
-      ctx.beginPath()
-      ctx.arc(shot.x, shot.y - arc, 5, 0, Math.PI * 2)
-      ctx.fill()
+      ctx.save()
+      ctx.translate(shot.x, shot.y - arc)
+      ctx.rotate(aim)
+      ctx.fillStyle = '#6a7078'
+      ctx.fillRect(-7, -3, 14, 6)
+      ctx.strokeStyle = '#1c2024'
+      ctx.strokeRect(-7, -3, 14, 6)
+      ctx.fillStyle = '#e07a3a'
+      ctx.fillRect(-8, -2, 3, 4)
+      ctx.restore()
     } else if (shot.kind === 'frost') {
+      ctx.strokeStyle = 'rgba(200, 236, 255, 0.7)'
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.moveTo(shot.x, shot.y)
+      ctx.lineTo(shot.x - Math.cos(aim) * 14, shot.y - Math.sin(aim) * 14)
+      ctx.stroke()
       ctx.fillStyle = '#e7f7ff'
       ctx.beginPath()
-      ctx.arc(shot.x, shot.y, 4.5, 0, Math.PI * 2)
+      ctx.arc(shot.x, shot.y, 5, 0, Math.PI * 2)
       ctx.fill()
+      ctx.strokeStyle = '#7ec8e8'
+      ctx.stroke()
     } else if (shot.kind === 'sam') {
-      ctx.fillStyle = 'rgba(80,80,80,0.35)'
-      ctx.beginPath()
-      ctx.arc(shot.originX + (shot.x - shot.originX) * 0.7, shot.originY + (shot.y - shot.originY) * 0.7, 3, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.fillStyle = '#f4f4f4'
       ctx.save()
       ctx.translate(shot.x, shot.y)
-      ctx.rotate(Math.atan2(shot.y - shot.originY, shot.x - shot.originX))
-      ctx.fillRect(-6, -1.6, 10, 3.2)
+      ctx.rotate(aim)
+      ctx.fillStyle = '#d7dde4'
+      ctx.fillRect(-8, -2.2, 16, 4.4)
+      ctx.strokeStyle = '#1c2024'
+      ctx.strokeRect(-8, -2.2, 16, 4.4)
       ctx.fillStyle = '#e07a3a'
       ctx.beginPath()
-      ctx.moveTo(-6, -2)
-      ctx.lineTo(-11, 0)
-      ctx.lineTo(-6, 2)
+      ctx.moveTo(-8, -3)
+      ctx.lineTo(-16, 0)
+      ctx.lineTo(-8, 3)
       ctx.fill()
       ctx.restore()
     } else if (shot.kind === 'flak') {
-      ctx.fillStyle = '#2c3428'
+      ctx.fillStyle = '#c8d0a8'
       ctx.beginPath()
-      ctx.arc(shot.x, shot.y, 3.4, 0, Math.PI * 2)
+      ctx.arc(shot.x, shot.y, 4, 0, Math.PI * 2)
       ctx.fill()
+      ctx.strokeStyle = '#2c3428'
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.moveTo(shot.x - 6, shot.y)
+      ctx.lineTo(shot.x + 6, shot.y)
+      ctx.moveTo(shot.x, shot.y - 6)
+      ctx.lineTo(shot.x, shot.y + 6)
+      ctx.stroke()
     } else if (shot.kind === 'gatling') {
       ctx.strokeStyle = '#ffb15a'
       ctx.lineWidth = 2
       ctx.beginPath()
       ctx.moveTo(shot.x, shot.y)
-      ctx.lineTo(shot.x - (shot.x - shot.originX) * 0.04, shot.y - (shot.y - shot.originY) * 0.04)
+      ctx.lineTo(shot.x - Math.cos(aim) * 16, shot.y - Math.sin(aim) * 16)
       ctx.stroke()
     } else if (shot.kind === 'crumb') {
-      ctx.fillStyle = '#e0b15a'
+      ctx.save()
+      ctx.translate(shot.x, shot.y)
+      ctx.rotate(aim)
+      ctx.fillStyle = '#8a929c'
       ctx.beginPath()
-      ctx.ellipse(shot.x, shot.y, 5, 3.2, Math.atan2(shot.y - shot.originY, shot.x - shot.originX), 0, Math.PI * 2)
+      ctx.ellipse(0, 0, 7, 3.4, 0, 0, Math.PI * 2)
       ctx.fill()
+      ctx.strokeStyle = '#1c2024'
+      ctx.stroke()
+      ctx.fillStyle = '#e07a3a'
+      ctx.fillRect(-7, -1.4, 3, 2.8)
+      ctx.restore()
+    } else if (shot.kind === 'sniper') {
+      ctx.strokeStyle = '#fff6d0'
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.moveTo(shot.x, shot.y)
+      ctx.lineTo(shot.x - Math.cos(aim) * 28, shot.y - Math.sin(aim) * 28)
+      ctx.stroke()
     } else {
       ctx.fillStyle = '#ffe08a'
       ctx.beginPath()
@@ -784,13 +810,10 @@ function rangeCircle(view: PlayView): { x: number; y: number; r: number; bad: bo
     if (!aim) return null
     const def = TOWERS[placing]
     if (def.tiers[0].range <= 0 && placing !== 'banner') return null
-    const slotIndex = nearestSlotIndex(match, aim)
-    const slot = slotIndex == null ? null : match.level.slots[slotIndex]!
-    const blocked = slotIndex != null && match.towers.some((t) => t.slot === slotIndex)
-    const at = slot ?? aim
+    const blocked = placeBlock(match, aim.x, aim.y) != null
     return {
-      x: at.x,
-      y: at.y,
+      x: aim.x,
+      y: aim.y,
       r: Math.max(36, def.tiers[0].range),
       bad: match.gold < def.cost || blocked,
       aura: placing === 'banner',
@@ -811,14 +834,16 @@ let poster: Match | null = null
 function presentField(ctx: Ctx) {
   if (!poster) poster = createMatch('meadow')
   const { dpr, viewW, viewH } = viewSize(ctx)
-  const scale = Math.max(viewW / WORLD.w, viewH / WORLD.h) || 1
+  const scale = Math.min(viewW / WORLD.w, viewH / WORLD.h) || 1
   const dw = WORLD.w * scale
   const dh = WORLD.h * scale
+  const ox = (viewW - dw) / 2
+  const oy = (viewH - dh) / 2
   ctx.save()
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   ctx.fillStyle = fieldBase(poster.level.biome, poster.level.id)
   ctx.fillRect(0, 0, viewW, viewH)
-  ctx.drawImage(bake(poster), (viewW - dw) / 2, (viewH - dh) / 2, dw, dh)
+  ctx.drawImage(bake(poster), ox, oy, dw, dh)
   ctx.restore()
 }
 

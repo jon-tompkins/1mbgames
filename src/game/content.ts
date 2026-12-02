@@ -94,7 +94,7 @@ export const TOWERS: Record<TowerId, TowerDef> = {
     air: true,
     ground: true,
     airMul: 0.78,
-    shotSpeed: 0,
+    shotSpeed: 920,
     tiers: [
       tier({ damage: 52, rate: 0.42, range: 220, pierce: 0.5, nextCost: 155 }),
       tier({ damage: 84, rate: 0.48, range: 245, pierce: 0.75, nextCost: 220 }),
@@ -569,15 +569,20 @@ export const LEVEL_DEFS: LevelDef[] = [
     slotCount: 8,
     slotOffset: 84,
     points: [
-      { x: 28, y: 200 },
-      { x: 340, y: 200 },
-      { x: 500, y: 250 },
-      { x: 590, y: 400 },
-      { x: 590, y: 510 },
-      { x: 940, y: 510 },
-      { x: 1080, y: 390 },
-      { x: 1080, y: 200 },
-      { x: 1172, y: 200 },
+      { x: 36, y: 110 },
+      { x: 280, y: 110 },
+      { x: 280, y: 250 },
+      { x: 90, y: 250 },
+      { x: 90, y: 420 },
+      { x: 460, y: 420 },
+      { x: 620, y: 300 },
+      { x: 620, y: 160 },
+      { x: 980, y: 160 },
+      { x: 1120, y: 300 },
+      { x: 1120, y: 500 },
+      { x: 760, y: 500 },
+      { x: 760, y: 620 },
+      { x: 1220, y: 620 },
     ],
     waves: [
       w(22, g('scout', 8, 0.8)),
@@ -852,7 +857,7 @@ export function getLevel(id: string): PreparedLevel {
 }
 
 export const CUTSCENES: Record<string, Cue[]> = {
-  intro: [{ scene: 'meadow', speaker: 'Brief', side: 'narrator', text: 'Build on the pads. Units follow the road. Stop them before they reach the base.' }],
+  intro: [{ scene: 'meadow', speaker: 'Brief', side: 'narrator', text: 'Build on open ground, off the road. Units follow the road. Stop them before the base.' }],
   pre1: [{ scene: 'meadow', speaker: 'Brief', side: 'narrator', text: 'A short road and one bend. Cover the bend.' }],
   post1: [{ scene: 'meadow', speaker: 'Brief', side: 'narrator', text: 'Road clear. The next one is longer.' }],
   pre2: [{ scene: 'meadow', speaker: 'Brief', side: 'narrator', text: 'Longer road. Some of them fly. Flak and missiles see the sky.' }],

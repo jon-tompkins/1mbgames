@@ -15,7 +15,8 @@ import {
   getLevel,
 } from './content'
 import { bonusGold, bonusLives, towerPerk } from './armory'
-import { dist, dist2, distToPath, mulberry32, pointAt } from './geom'
+import { dist, dist2, distToPath, mulberry32, pointAt, WORLD } from './geom'
+import { fieldBlocks } from './terrain'
 import type { AbilityId, Enemy, EnemyId, Match, Shot, Tower, TowerId } from './types'
 
 export const STEP = 1 / 60
@@ -339,11 +340,64 @@ export function callWave(match: Match, auto = false): boolean {
   return true
 }
 
+export function placeBlock(match: Match, x: number, y: number): string | null {
+  if (x < 28 || y < 28 || x > WORLD.w - 28 || y > WORLD.h - 28) return 'Off the field'
+  if (distToPath(match.level.path, { x, y }).d < 46) return 'On the road'
+  for (const tower of match.towers) {
+    if (dist(tower, { x, y }) < 52) return 'Too close to a tower'
+  }
+  for (const block of fieldBlocks(match)) {
+    if (dist(block, { x, y }) < block.r) return 'Blocked'
+  }
+  return null
+}
+
+export function tryBuildAt(match: Match, x: number, y: number, kind: TowerId): { ok: boolean; reason?: string } {
+  if (match.phase === 'won' || match.phase === 'lost') return { ok: false, reason: 'The hold is over' }
+  const blocked = placeBlock(match, x, y)
+  if (blocked) return { ok: false, reason: blocked }
+  const def = TOWERS[kind]
+  if (match.gold < def.cost) return { ok: false, reason: `Need ${def.cost} gold` }
+  match.gold -= def.cost
+  const near = distToPath(match.level.path, { x, y })
+  const angle = pointAt(match.level.path, near.along).angle
+  const rate = def.tiers[0].rate
+  const tower: Tower = {
+    id: uid(match),
+    kind,
+    slot: -1,
+    x,
+    y,
+    tier: 0,
+    cooldown: rate > 0 ? match.rng() * (0.45 / rate) : 0,
+    spent: def.cost,
+    angle,
+  }
+  match.towers.push(tower)
+  match.events.push({ t: 'build' })
+  return { ok: true }
+}
+
 export function stageBattle(match: Match) {
   match.gold = 8000
   const kinds: TowerId[] = ['crumb', 'gatling', 'mortar', 'frost', 'sniper', 'flak', 'sam']
   kinds.forEach((kind, index) => {
-    if (index < match.level.slots.length) tryBuild(match, index, kind)
+    const along = 90 + index * ((match.level.path.total - 160) / kinds.length)
+    const p = pointAt(match.level.path, along)
+    const nx = Math.cos(p.angle + Math.PI / 2)
+    const ny = Math.sin(p.angle + Math.PI / 2)
+    for (const gap of [120, 168, 92]) {
+      let placed = false
+      for (const side of [1, -1]) {
+        const x = p.x + nx * side * gap
+        const y = p.y + ny * side * gap
+        if (placeBlock(match, x, y)) continue
+        tryBuildAt(match, x, y, kind)
+        placed = true
+        break
+      }
+      if (placed) break
+    }
   })
   const roster: EnemyId[] = ['scout', 'runner', 'armor', 'armor', 'shield', 'walker', 'heavy', 'healer', 'flyer', 'jet', 'gyro']
   const stepDist = match.level.path.total / (roster.length + 2)
@@ -356,30 +410,9 @@ export function stageBattle(match: Match) {
 }
 
 export function tryBuild(match: Match, slotIndex: number, kind: TowerId): { ok: boolean; reason?: string } {
-  if (match.phase === 'won' || match.phase === 'lost') return { ok: false, reason: 'The hold is over' }
   const slot = match.level.slots[slotIndex]
-  if (!slot) return { ok: false, reason: 'No pad there' }
-  if (match.towers.some((t) => t.slot === slotIndex)) return { ok: false, reason: 'Pad taken' }
-  const def = TOWERS[kind]
-  if (match.gold < def.cost) return { ok: false, reason: `Need ${def.cost} gold` }
-  match.gold -= def.cost
-  const near = distToPath(match.level.path, slot)
-  const angle = pointAt(match.level.path, near.along).angle
-  const rate = def.tiers[0].rate
-  const tower: Tower = {
-    id: uid(match),
-    kind,
-    slot: slotIndex,
-    x: slot.x,
-    y: slot.y,
-    tier: 0,
-    cooldown: rate > 0 ? match.rng() * (0.45 / rate) : 0,
-    spent: def.cost,
-    angle,
-  }
-  match.towers.push(tower)
-  match.events.push({ t: 'build' })
-  return { ok: true }
+  if (!slot) return { ok: false, reason: 'No ground there' }
+  return tryBuildAt(match, slot.x, slot.y, kind)
 }
 
 export function tryUpgrade(match: Match, towerId: number): { ok: boolean; reason?: string } {
@@ -424,7 +457,7 @@ export function useAbility(
   }
   if (kind === 'glue') {
     const hit = distToPath(match.level.path, { x, y })
-    if (hit.d > 82) return { ok: false, reason: 'Drop the pot on the road' }
+    if (hit.d > 82) return { ok: false, reason: 'Drop it on the road' }
     if (match.traps.length >= 3) match.traps.shift()
     match.traps.push({
       x: hit.x,

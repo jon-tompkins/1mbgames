@@ -52,8 +52,8 @@ function grassColors(biome: string, id: string): [string, string, string] {
 
 function paintGrass(ctx: CanvasRenderingContext2D, biome: string, id: string, seed: number) {
   const [lo, hi, alt] = grassColors(biome, id)
-  const w = 160
-  const h = 90
+  const w = 480
+  const h = 270
   const off = document.createElement('canvas')
   off.width = w
   off.height = h
@@ -294,19 +294,13 @@ export function paintField(ctx: CanvasRenderingContext2D, match: Match) {
   const biome = match.level.id === 'kite' ? 'kite' : match.level.biome
   const seed = 400 + match.level.index * 131 + match.level.name.length * 17
   const rand = mulberry32(seed || 1)
-  const grass = terrainPattern('tex-grass')
-  if (grass) {
-    ctx.fillStyle = grass
-    ctx.fillRect(0, 0, WORLD.w, WORLD.h)
-    ctx.fillStyle =
-      match.level.id === 'kite' ? 'rgba(190, 220, 90, 0.16)'
-      : biome === 'barley' ? 'rgba(220, 170, 40, 0.36)'
-      : biome === 'yarn' ? 'rgba(130, 90, 40, 0.45)'
-      : biome === 'night' ? 'rgba(8, 22, 46, 0.6)'
-      : biome === 'creek' ? 'rgba(30, 80, 40, 0.18)'
-      : 'rgba(60, 120, 30, 0.12)'
-    ctx.fillRect(0, 0, WORLD.w, WORLD.h)
-  } else paintGrass(ctx, match.level.biome, match.level.id, seed)
+  paintGrass(ctx, match.level.biome, match.level.id, seed)
+  const shade = ctx.createLinearGradient(0, 0, WORLD.w, WORLD.h)
+  shade.addColorStop(0, 'rgba(255,255,255,0.08)')
+  shade.addColorStop(0.55, 'rgba(0,0,0,0)')
+  shade.addColorStop(1, biome === 'night' ? 'rgba(0,0,0,0.28)' : 'rgba(20,36,12,0.14)')
+  ctx.fillStyle = shade
+  ctx.fillRect(0, 0, WORLD.w, WORLD.h)
   ctx.save()
   for (let i = 0; i < 22; i++) {
     const x = rand() * WORLD.w
@@ -492,6 +486,47 @@ export function paintField(ctx: CanvasRenderingContext2D, match: Match) {
   }
 
   void blocked
+  for (const block of fieldBlocks(match)) {
+    const spec = block.x % 2 ? 'pine' : 'round'
+    tree(ctx, block.x, block.y, spec === 'pine' ? 26 : 22, biome, spec, rand)
+  }
+}
+
+export interface FieldBlock {
+  x: number
+  y: number
+  r: number
+}
+
+const coverCache = new Map<string, FieldBlock[]>()
+
+export function fieldBlocks(match: Match): FieldBlock[] {
+  const key = match.level.id === 'skirmish' ? match.level.name : match.level.id
+  const hit = coverCache.get(key)
+  if (hit) return hit
+  const rand = mulberry32(900 + match.level.index * 17 + match.level.name.length)
+  const spots = [
+    [70, 48], [220, 48], [520, 48], [860, 48], [1180, 48],
+    [48, 200], [48, 400], [48, 600],
+    [1230, 180], [1230, 360], [1230, 560],
+    [200, 680], [520, 680], [860, 680], [1100, 680],
+    [400, 200], [700, 360], [500, 560],
+  ]
+  const out: FieldBlock[] = []
+  const far = (x: number, y: number) => {
+    for (const s of match.level.samples) {
+      if ((s.x - x) ** 2 + (s.y - y) ** 2 < 120 * 120) return false
+    }
+    return x > 24 && y > 24 && x < WORLD.w - 24 && y < WORLD.h - 24
+  }
+  for (const [sx, sy] of spots) {
+    const x = (sx ?? 0) + (rand() - 0.5) * 40
+    const y = (sy ?? 0) + (rand() - 0.5) * 28
+    if (!far(x, y)) continue
+    out.push({ x, y, r: 28 })
+  }
+  coverCache.set(key, out)
+  return out
 }
 
 const grassTiles = new Map<string, HTMLCanvasElement>()

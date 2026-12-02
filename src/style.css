@@ -508,7 +508,6 @@ button:focus-visible { outline: 3px solid #fff1c2; outline-offset: 2px; }
   font-size: 1.15cqw;
 }
 #who.narrator { background: #5d6b32; }
-#who.cat { background: #9e2430; }
 #line {
   margin: 0.55cqw 0 0.2cqw;
   font-size: 1.7cqw;
@@ -1091,6 +1090,13 @@ html.compact #aircard .sheet {
 #armory .levels-head p { margin: 0; font-size: 14px; white-space: nowrap; }
 #armory #armory-back { position: static; flex: none; }
 #drawer #cards { padding-top: 8px; }
+@container (max-width: 520px) {
+  #modal .sheet { padding: 8px 10px; }
+  #modal .sheet h2 { font-size: 18px; margin: 0 0 2px; }
+  #modal .sheet h3 { font-size: 13px; margin: 5px 0 1px; }
+  #modal .sheet p { font-size: 12.5px; line-height: 1.25; margin: 0; }
+  #modal-close { min-height: 40px; margin-top: 6px; }
+}
 #skirmish { position: sticky; bottom: 0; z-index: 3; }
 
 @container (max-width: 420px) {

@@ -1,5 +1,5 @@
 import { TOWERS } from './content'
-import { dist2 } from './geom'
+import { dist2, pointAt, type Vec } from './geom'
 import {
   STEP,
   callPreview,
@@ -8,7 +8,8 @@ import {
   starCount,
   step,
   towerStats,
-  tryBuild,
+  placeBlock,
+  tryBuildAt,
   tryUpgrade,
   upgradeCost,
   useAbility,
@@ -108,22 +109,42 @@ function countKind(match: Match, kind: TowerId): number {
   return n
 }
 
-function bestSlot(match: Match, kind: TowerId): number | null {
+function sites(match: Match): Vec[] {
+  const pads: Vec[] = []
+  for (const slot of match.level.slots) {
+    if (!placeBlock(match, slot.x, slot.y)) pads.push(slot)
+  }
+  if (pads.length) return pads
+  const out: Vec[] = []
+  const path = match.level.path
+  for (let d = 70; d < path.total - 50; d += 72) {
+    const p = pointAt(path, d)
+    const nx = Math.cos(p.angle + Math.PI / 2)
+    const ny = Math.sin(p.angle + Math.PI / 2)
+    for (const gap of [86, 140]) {
+      for (const side of [-1, 1]) {
+        const spot = { x: p.x + nx * side * gap, y: p.y + ny * side * gap }
+        if (!placeBlock(match, spot.x, spot.y)) out.push(spot)
+      }
+    }
+  }
+  return out
+}
+
+function bestSlot(match: Match, kind: TowerId): Vec | null {
   const def = TOWERS[kind]
   const range = Math.max(100, def.tiers[0].range)
   const samples = match.level.samples
-  let best = -1
+  let best: Vec | null = null
   let bestScore = -Infinity
-  for (let i = 0; i < match.level.slots.length; i++) {
-    if (match.towers.some((t) => t.slot === i)) continue
-    const slot = match.level.slots[i]!
+  for (const slot of sites(match)) {
     if (kind === 'press') {
       let cov = 0
       for (const p of samples) if (dist2(slot, p) < 130 * 130) cov++
       const score = -cov
       if (score > bestScore) {
         bestScore = score
-        best = i
+        best = slot
       }
       continue
     }
@@ -136,7 +157,7 @@ function bestSlot(match: Match, kind: TowerId): number | null {
       }
       if (n >= 2 && n > bestScore) {
         bestScore = n
-        best = i
+        best = slot
       }
       continue
     }
@@ -155,12 +176,12 @@ function bestSlot(match: Match, kind: TowerId): number | null {
     }
     if (score > bestScore) {
       bestScore = score
-      best = i
+      best = slot
     }
   }
-  if (kind === 'banner') return best >= 0 ? best : null
+  if (kind === 'banner') return best
   if (kind !== 'press' && bestScore < 3) return null
-  return best >= 0 ? best : null
+  return best
 }
 
 function tryBuy(match: Match): 'bought' | 'saving' | 'idle' {
@@ -172,7 +193,7 @@ function tryBuy(match: Match): 'bought' | 'saving' | 'idle' {
     if (match.gold < TOWERS[desire.kind].cost) return 'saving'
     const slot = bestSlot(match, desire.kind)
     if (slot == null) continue
-    if (tryBuild(match, slot, desire.kind).ok) return 'bought'
+    if (tryBuildAt(match, slot.x, slot.y, desire.kind).ok) return 'bought'
   }
   return 'idle'
 }
@@ -262,7 +283,7 @@ export function botAct(match: Match, options: BotOptions = {}) {
     while (guard-- > 0 && match.gold >= TOWERS.crumb.cost) {
       const slot = bestSlot(match, 'crumb')
       if (slot == null) break
-      if (!tryBuild(match, slot, 'crumb').ok) break
+      if (!tryBuildAt(match, slot.x, slot.y, 'crumb').ok) break
     }
     tryOneUpgrade(match, false)
   } else {

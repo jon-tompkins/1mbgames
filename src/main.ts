@@ -31,7 +31,8 @@ import {
   stageBattle,
   step,
   towerStats,
-  tryBuild,
+  placeBlock,
+  tryBuildAt,
   trySell,
   tryUpgrade,
   upgradeCost,
@@ -602,7 +603,7 @@ function startLevel(id: string) {
   }
   setDrawer(!document.documentElement.classList.contains('compact'))
   if (params.get('shot') !== 'battle' && document.documentElement.classList.contains('compact') && match.level.index === 0) {
-    toast('Drag a tower onto a pad, or tap then tap', 3200)
+    toast('Drag a tower onto open ground, or tap then tap', 3200)
   }
   show('pause-layer', false)
   updateHud()
@@ -799,13 +800,14 @@ function onMap(p: Vec) {
     frame.classList.toggle('cross', arming != null)
     return
   }
-  const slot = slotAt(p)
   if (placing) {
-    if (slot != null && !match.towers.some((t) => t.slot === slot)) {
-      const res = tryBuild(match, slot, placing)
+    const blocked = placeBlock(match, p.x, p.y)
+    if (!blocked) {
+      const res = tryBuildAt(match, p.x, p.y, placing)
       if (!res.ok && res.reason) toast(res.reason)
       else {
         selected = match.towers[match.towers.length - 1]?.id ?? null
+        placing = null
         clearToast()
       }
       return
@@ -816,7 +818,7 @@ function onMap(p: Vec) {
       placing = null
       return
     }
-    toast('Still holding that tower. Tap a pad, or the tower again to cancel.')
+    toast(blocked)
     return
   }
   const tower = towerAt(p)
@@ -824,7 +826,6 @@ function onMap(p: Vec) {
     selected = tower
     return
   }
-  if (slot != null) toast('Pick a tower first.')
   selected = null
 }
 
@@ -881,7 +882,7 @@ function howHtml(): string {
         <h3>The road</h3>
         <p>Units follow the road to the base. Each one that arrives costs a life. At zero lives, the road is lost.</p>
         <h3>Building</h3>
-        <p>Open Build. Drag a tower onto a pad, or tap it, then tap a pad. The ring is its range. Upgrade twice, or sell for 60%.</p>
+        <p>Open Build. Drag a tower onto open ground, or tap it, then tap the ground. Not on the road, a tree, or another tower. The ring is its range. Upgrade twice, or sell for 60%.</p>
         <h3>Sky</h3>
         <p>Cannon, mortar, and cryo only hit the road. Flak and missiles only hit aircraft. Gatling and the rifle hit both, softer in the sky.</p>
       </div>
@@ -1006,10 +1007,10 @@ function beginDrag(event: PointerEvent, id: TowerId, button: HTMLButtonElement) 
       return
     }
     const p = screenToWorld(canvas, ev.clientX, ev.clientY)
-    const overMenu = document.getElementById('drawer')?.contains(document.elementFromPoint(ev.clientX, ev.clientY))
-    const slot = overMenu ? null : slotAt(p)
-    if (match && slot != null && !match.towers.some((t) => t.slot === slot)) {
-      const res = tryBuild(match, slot, kind)
+    const under = document.elementFromPoint(ev.clientX, ev.clientY)
+    const overUi = under != null && under !== canvas
+    if (match && !overUi) {
+      const res = tryBuildAt(match, p.x, p.y, kind)
       if (!res.ok && res.reason) toast(res.reason)
       else {
         selected = match.towers[match.towers.length - 1]?.id ?? null
@@ -1146,8 +1147,8 @@ function updateHud() {
     infoStats.textContent = `${role} · ${tier.damage} dmg · range ${tier.range}`
     infoActions.classList.add('hidden')
   } else if (match.level.index === 0 && match.phase === 'prep' && match.towers.length === 0) {
-    infoTitle.textContent = compact ? 'Tap a tower, then a pad' : 'Stone pads only'
-    infoStats.textContent = compact ? '' : 'Pick a tower below, then tap a pad on the grass.'
+    infoTitle.textContent = compact ? 'Tap a tower, then the ground' : 'Open ground'
+    infoStats.textContent = compact ? '' : 'Pick a tower, then tap open ground beside the road.'
     infoActions.classList.add('hidden')
   } else if (match.level.index === 0 && match.phase === 'prep') {
     infoTitle.textContent = compact ? 'Tap Start when ready' : 'Ready when you are'
