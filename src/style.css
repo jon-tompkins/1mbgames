@@ -369,6 +369,7 @@ h1 { font-size: 1.7rem; line-height: 1; margin: 0; letter-spacing: -0.03em; }
 }
 .status em { font-style: normal; color: var(--accent-2); }
 .actions { display: flex; gap: 8px; }
+.actions[hidden], .timer[hidden] { display: none; }
 .actions .ghost, .actions .wide { flex: 1; }
 
 .sheet {
@@ -414,6 +415,24 @@ h1 { font-size: 1.7rem; line-height: 1; margin: 0; letter-spacing: -0.03em; }
 }
 
 .board.shake { animation: shake 0.35s linear; }
+.board.solved { box-shadow: inset 0 0 0 4px var(--accent-2); }
+.confetti {
+  position: absolute;
+  top: 8%;
+  width: 8px;
+  height: 12px;
+  border-radius: 2px;
+  z-index: 6;
+  pointer-events: none;
+  animation: fall 1.15s ease-in forwards;
+}
+.confetti.c0 { background: var(--accent-2); }
+.confetti.c1 { background: var(--good); }
+.confetti.c2 { background: var(--accent); }
+@keyframes fall {
+  0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+  100% { transform: translateY(280px) rotate(220deg); opacity: 0; }
+}
 
 @media (orientation: landscape) and (max-height: 520px) {
   .play { flex-direction: row; align-items: stretch; gap: 10px; }
@@ -442,7 +461,7 @@ h1 { font-size: 1.7rem; line-height: 1; margin: 0; letter-spacing: -0.03em; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pc, .sheet, .bigstars svg, .sq.hf, .sq.check, .burst { animation: none !important; transition: none !important; }
+  .pc, .sheet, .bigstars svg, .sq.hf, .sq.check, .burst, .confetti { animation: none !important; transition: none !important; }
 }
 
 @keyframes shake {
@@ -453,8 +472,17 @@ h1 { font-size: 1.7rem; line-height: 1; margin: 0; letter-spacing: -0.03em; }
 }
 @keyframes check {
   0% { box-shadow: inset 0 0 0 0 transparent; }
-  35% { box-shadow: inset 0 0 0 4px var(--bad); }
+  30% { box-shadow: inset 0 0 0 5px var(--bad); background: color-mix(in srgb, var(--bad) 35%, var(--light)); }
   100% { box-shadow: inset 0 0 0 0 transparent; }
+}
+.graph { width: 100%; height: 88px; color: var(--accent-2); background: color-mix(in srgb, var(--fg) 6%, transparent); border-radius: 12px; }
+.barline { display: grid; grid-template-columns: 108px 1fr 28px; gap: 8px; align-items: center; min-height: 36px; font-size: 0.82rem; }
+.rushclock { font-variant-numeric: tabular-nums; font-size: 1.15rem; color: var(--accent-2); }
+.streak-pop { margin: 0 0 8px; font-weight: 800; color: var(--accent); }
+@media (max-height: 560px) and (orientation: portrait) {
+  .home { gap: 5px; }
+  .go { min-height: 44px; font-size: 1.15rem; }
+  .tag { display: none; }
 }
 @keyframes hint {
   50% { box-shadow: inset 0 0 0 5px var(--accent-2); }

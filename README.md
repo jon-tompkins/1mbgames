@@ -1,6 +1,6 @@
 # Pocket Mate
 
-A pocket tactics game: mates in one, two, and three, plus forks, pins, skewers, discoveries, and a few castling and en passant puzzles. No accounts, no network, no engine download. The build is one HTML file.
+An offline tactics game: 816 verified puzzles, from mate in one through mate in three, plus forks, pins, deflections, decoys, and defensive only-moves. No accounts, no network, no engine download. The build is one HTML file.
 
 ## Play locally
 
@@ -18,10 +18,10 @@ Open the preview URL. `npm run dev` serves the unbundled source on port 8734.
 npm test
 ```
 
-That runs the chess perft suite and re-checks every puzzle: the line is legal, mates are forced and unique on the first move, and tactical lines are the only move that wins the material.
+That runs the chess perft suite and re-checks every puzzle. Mates need a unique first move and a forced line. Tactical puzzles need a unique best move that wins material. Defensive puzzles need one save that is clearly better than every alternative.
 
 `npm run build` inlines the app into `dist/index.html`, fails if the uncompressed dist is over 1,048,576 bytes or more than 64 files, and writes `submission.zip` with `index.html` at the zip root.
 
 ## Notes
 
-Progress (rating, streak, solved puzzles, settings) is stored in `localStorage` under `pocket-mate`. If storage throws, the same data stays in memory for the session. Sound starts on the first tap or key.
+Play, Puzzle rush (3 minutes, 3 strikes), and Stats are the three modes. Progress (rating, streak, solved puzzles, rush best, settings) is stored in `localStorage` under `pocket-mate-2`. If storage throws, the same data stays in memory for the session. Sound starts on the first tap or key.

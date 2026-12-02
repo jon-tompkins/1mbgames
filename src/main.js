@@ -10,16 +10,23 @@ const KEY = "pocket-mate-2";
 const THEME = {
   m1: "Mate in 1", m2: "Mate in 2", m3: "Mate in 3", fork: "Fork", pin: "Pin", skewer: "Skewer",
   disc: "Discovery", remove: "Remove the guard", end: "Endgame", castle: "Castling", ep: "En passant",
+  backrank: "Back rank", smother: "Smothered", decoy: "Decoy", deflect: "Deflection",
+  promo: "Promotion", defend: "Defense", zwischen: "Zwischenzug",
 };
 const PACKS = [
-  { id: "m1", name: "Mate in 1", themes: ["m1"], blurb: "One clean blow." },
-  { id: "m2", name: "Mate in 2", themes: ["m2"], blurb: "Two moves. No exits." },
-  { id: "m3", name: "Mate in 3", themes: ["m3"], blurb: "Three checks, then quiet." },
-  { id: "fork", name: "Forks", themes: ["fork", "ep"], blurb: "One piece, two problems." },
-  { id: "pin", name: "Pins & Skewers", themes: ["pin", "skewer", "disc", "remove"], blurb: "Lines that will not let go." },
-  { id: "end", name: "Endgames", themes: ["end", "castle"], blurb: "Kings, rooks, and the last word." },
+  { id: "m1", name: "Mate in 1", mateIn: 1, blurb: "One clean blow." },
+  { id: "m2", name: "Mate in 2", mateIn: 2, blurb: "Two moves. No exits." },
+  { id: "m3", name: "Mate in 3", mateIn: 3, blurb: "Hold the line for three." },
+  { id: "fork", name: "Forks", themes: ["fork", "ep", "zwischen"], blurb: "One piece, two problems." },
+  { id: "pin", name: "Pins & ideas", themes: ["pin", "skewer", "disc", "remove", "deflect", "decoy"], blurb: "Lines, deflections, decoys." },
+  { id: "pattern", name: "Patterns", themes: ["backrank", "smother", "promo", "defend", "castle"], blurb: "Back rank, smothered, promotion." },
+  { id: "end", name: "Endgames", themes: ["end"], blurb: "Kings, rooks, and the last word." },
 ];
-const BUDGET = { m1: 40000, m2: 75000, m3: 110000, fork: 55000, pin: 55000, skewer: 55000, disc: 60000, remove: 60000, end: 55000, castle: 50000, ep: 50000 };
+const BUDGET = {
+  m1: 40000, m2: 75000, m3: 110000, fork: 55000, pin: 55000, skewer: 55000, disc: 60000,
+  remove: 60000, end: 55000, castle: 50000, ep: 50000, backrank: 60000, smother: 70000,
+  decoy: 80000, deflect: 80000, promo: 60000, defend: 50000, zwischen: 70000,
+};
 const PATHS = {
   1: `<circle cx="50" cy="22" r="12"/><path d="M36 38h28c2 10 8 22 8 34H28c0-12 6-24 8-34z"/><rect x="24" y="74" width="52" height="12" rx="5"/>`,
   2: `<path d="M14 80h58v-8H58c2-6 10-10 14-18 4-8 2-18-6-22 6-2 10-10 6-16-4-8-16-8-20-2l-6-8c-2-4-8-6-12-2-6 4-4 12 0 14-10 2-16 12-14 22 2 8 8 12 8 18v6H14z"/><circle class="eye" cx="58" cy="26" r="3.5"/>`,
@@ -71,13 +78,11 @@ app.addEventListener("pointerdown", onDown);
 app.addEventListener("pointermove", onMove);
 window.addEventListener("pointerup", onUp);
 window.addEventListener("pointercancel", onUp);
-setInterval(tick, 200);
-render();
 
 function load() {
   const base = {
     rating: 800, games: 0, streak: 0, bestStreak: 0, dailyStreak: 0, lastDaily: "",
-    solved: {}, recent: [],
+    solved: {}, recent: [], history: [], rushBest: 0,
     settings: { sound: true, coords: true, orient: "auto", theme: "library" },
   };
   try {
@@ -87,6 +92,8 @@ function load() {
     p.settings = { ...base.settings, ...(p.settings || {}) };
     p.solved = p.solved || {};
     p.recent = p.recent || [];
+    p.history = p.history || [];
+    p.rushBest = p.rushBest || 0;
     return { ...base, ...p, settings: p.settings };
   } catch {
     return base;
@@ -111,7 +118,9 @@ function allPuzzles() {
   return PUZZLES.map(decode);
 }
 function packPuzzles(pack) {
-  return allPuzzles().filter((p) => pack.themes.includes(p.theme)).sort((a, b) => a.rating - b.rating || a.id - b.id);
+  return allPuzzles()
+    .filter((p) => (pack.mateIn ? p.mateIn === pack.mateIn : pack.themes.includes(p.theme)))
+    .sort((a, b) => a.rating - b.rating || a.id - b.id);
 }
 function pickRated() {
   const recent = new Set(profile.recent.slice(-8));
@@ -146,9 +155,12 @@ function render() {
   document.documentElement.dataset.theme = profile.settings.theme;
   app.dataset.screen = S.screen;
   app.dataset.phase = S.screen === "play" ? S.phase : "";
-  if (S.screen === "home") app.innerHTML = homeHTML();
-  else if (S.screen === "packs") app.innerHTML = packsHTML();
+  if (S.screen === "home") {
+    app.innerHTML = homeHTML();
+    startTeaser();
+  } else if (S.screen === "packs") app.innerHTML = packsHTML();
   else if (S.screen === "settings") app.innerHTML = settingsHTML();
+  else if (S.screen === "stats") app.innerHTML = statsHTML();
   else buildPlay();
 }
 
@@ -164,7 +176,7 @@ function homeHTML() {
       </div>
       ${muteBtn()}
     </header>
-    <div class="preview" aria-hidden="true"><div class="frame"><div class="board nocoord">${miniBoard()}</div></div></div>
+    <div class="preview" aria-hidden="true"><div class="frame"><div class="board nocoord" id="teaser"></div></div></div>
     <button class="go" data-act="play">Play</button>
     <div class="row tiers">
       <button class="ghost" data-act="band" data-lo="0" data-hi="900">Warmup</button>
@@ -176,6 +188,10 @@ function homeHTML() {
       <span><small>Today's puzzle</small><strong>${THEME[daily.theme]}</strong></span>
       <span class="flame">${done ? "Solved" : profile.dailyStreak ? `${profile.dailyStreak} day streak` : "Fresh"}</span>
     </button>
+    <div class="row">
+      <button class="ghost" data-act="rush">Rush</button>
+      <button class="ghost" data-act="stats">Stats</button>
+    </div>
     <div class="row">
       <button class="ghost" data-act="packs">Packs</button>
       <button class="ghost" data-act="settings">Settings</button>
@@ -229,10 +245,10 @@ function buildPlay() {
           <div class="stars" id="stars" aria-label="Stars at stake"></div>
           ${muteBtn()}
         </div>
-        <div class="timer" aria-hidden="true"><i id="timer"></i></div>
+        <div class="timer" ${S.mode === "rush" ? "hidden" : ""} aria-hidden="true"><i id="timer"></i></div>
       </header>
       <p class="status" id="status" role="status"></p>
-      <div class="actions">
+      <div class="actions" ${S.mode === "rush" ? "hidden" : ""}>
         <button class="wide" data-act="hint">Hint</button>
         <button class="ghost" data-act="retry">Retry</button>
         <button class="ghost" data-act="solve">Solution</button>
@@ -258,13 +274,18 @@ function updateHud() {
   const p = S.puzzle;
   const title = document.getElementById("ptitle");
   if (!title) return;
-  title.textContent = THEME[p.theme];
   const side = S.pos.turn === 0 ? "White" : "Black";
-  document.getElementById("psub").textContent = S.phase === "done"
-    ? `Rating ${profile.rating}`
-    : `${side} to move · puzzle ${p.rating}`;
-  const stars = document.getElementById("stars");
-  stars.innerHTML = [0, 1, 2].map((i) => star(i < S.maxStars)).join("");
+  if (S.mode === "rush" && S.rush) {
+    title.textContent = "Puzzle rush";
+    document.getElementById("psub").textContent = `${S.rush.score} solved · ${3 - S.rush.strikes} lives`;
+    document.getElementById("stars").innerHTML = `<b id="rushclock" class="rushclock">${clockText()}</b>`;
+  } else {
+    title.textContent = THEME[p.theme] || p.theme;
+    document.getElementById("psub").textContent = S.phase === "done"
+      ? `Rating ${profile.rating}`
+      : `${side} to move · puzzle ${p.rating}`;
+    document.getElementById("stars").innerHTML = [0, 1, 2].map((i) => star(i < S.maxStars)).join("");
+  }
   const status = document.getElementById("status");
   if (status && S.phase !== "done") status.textContent = S.status;
   const board = document.getElementById("board");
@@ -530,6 +551,7 @@ function pickReply() {
 }
 
 async function wrong(move) {
+  if (S.mode === "rush") return rushMiss();
   S.phase = "threat";
   S.mistakes++;
   dropStar();
@@ -677,7 +699,16 @@ function dropStar() {
   if (S.maxStars > 1) S.maxStars--;
 }
 
+function recordHistory() {
+  profile.history = profile.history || [];
+  profile.history.push(profile.rating);
+  if (profile.history.length > 48) profile.history.shift();
+}
 function finish(solved) {
+  if (S.mode === "rush") {
+    if (solved) rushPoint();
+    return;
+  }
   if (!S.timed && solved && performance.now() - S.t0 > S.budget) {
     S.timed = true;
     dropStar();
@@ -699,11 +730,13 @@ function finish(solved) {
   profile.recent.push(S.puzzle.id);
   profile.recent = profile.recent.slice(-12);
   profile.games++;
+  recordHistory();
   save();
   S.phase = "done";
   if (solved && stars === 3) audio.success();
   else if (solved) audio.ok();
   else audio.fail();
+  if (solved) celebrate();
   showSheet(solved, stars, delta);
   updateHud();
 }
@@ -726,9 +759,11 @@ function showSheet(solved, stars, delta) {
   sheet.hidden = false;
   sheet.dataset.result = solved ? "1" : "0";
   sheet.dataset.stars = String(stars);
+  const streakLine = solved && profile.streak > 1 ? `<p class="streak-pop">${profile.streak} in a row</p>` : "";
   sheet.innerHTML = `<h2>${solved ? praise() : "Shown."}</h2>
     <div class="bigstars" aria-label="${stars} stars">${[0, 1, 2].map((i) => star(i < stars)).join("")}</div>
     <p>${line} <span class="delta ${delta >= 0 ? "up" : "down"}">${sign}</span> · ${profile.rating}</p>
+    ${streakLine}
     <div class="row"><button class="ghost" data-act="retry">Retry</button>
     <button class="next wide" data-act="next">${S.mode === "daily" ? "Done" : "Next"}</button></div>`;
 }
@@ -764,6 +799,8 @@ function onClick(e) {
   if (!t || S.drag) return;
   const act = t.dataset.act;
   if (act === "play") return startPuzzle(pickRated(), "rated");
+  if (act === "rush") return startRush();
+  if (act === "stats") { S.screen = "stats"; return render(); }
   if (act === "daily") return startPuzzle(dailyPuzzle(), "daily");
   if (act === "packs") { S.screen = "packs"; return render(); }
   if (act === "settings") { S.screen = "settings"; return render(); }
@@ -945,7 +982,139 @@ function onKey(e) {
   paintSquares();
 }
 
+function clockText() {
+  if (!S.rush) return "3:00";
+  const left = Math.max(0, S.rush.ends - performance.now());
+  const s = Math.ceil(left / 1000);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+function startRush() {
+  S.mode = "rush";
+  S.rush = { ends: performance.now() + 180000, strikes: 0, score: 0, seen: [] };
+  nextRush();
+}
+function nextRush() {
+  if (!S.rush || performance.now() >= S.rush.ends) return endRush();
+  const target = Math.min(2000, profile.rating - 150 + S.rush.score * 35);
+  const pool = allPuzzles().filter((p) => !S.rush.seen.includes(p.id));
+  const list = (pool.length ? pool : allPuzzles()).slice().sort((a, b) => Math.abs(a.rating - target) - Math.abs(b.rating - target));
+  const puzzle = list[0];
+  S.rush.seen.push(puzzle.id);
+  startPuzzle(puzzle, "rush");
+}
+async function rushPoint() {
+  S.rush.score++;
+  profile.rating = Math.min(2800, profile.rating + 5 + Math.min(10, S.rush.score));
+  profile.rushBest = Math.max(profile.rushBest || 0, S.rush.score);
+  recordHistory();
+  save();
+  audio.success();
+  S.phase = "anim";
+  S.status = `Solved · ${S.rush.score}`;
+  updateHud();
+  await wait(320);
+  if (S.mode === "rush") nextRush();
+}
+async function rushMiss() {
+  S.rush.strikes++;
+  audio.fail();
+  shake();
+  S.phase = "anim";
+  const idea = nextIdea();
+  if (idea) {
+    S.hintFrom = idea.f;
+    S.hintTo = idea.t;
+    paintSquares();
+  }
+  S.status = S.rush.strikes >= 3 ? "Third strike." : `Strike ${S.rush.strikes} of 3`;
+  updateHud();
+  await wait(700);
+  if (S.rush.strikes >= 3 || performance.now() >= S.rush.ends) return endRush();
+  nextRush();
+}
+function endRush() {
+  if (!S.rush) { S.screen = "home"; return render(); }
+  const score = S.rush.score;
+  profile.rushBest = Math.max(profile.rushBest || 0, score);
+  save();
+  S.mode = "rated";
+  S.rush = null;
+  S.screen = "stats";
+  render();
+  const note = document.getElementById("rushnote");
+  if (note) note.textContent = `Last rush: ${score}`;
+}
+function statsHTML() {
+  const hist = profile.history && profile.history.length ? profile.history : [profile.rating];
+  const min = Math.min(...hist);
+  const max = Math.max(...hist);
+  const pts = hist.map((r, i) => {
+    const x = hist.length === 1 ? 140 : (i / (hist.length - 1)) * 280;
+    const y = 78 - ((r - min) / (max - min || 1)) * 64;
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(" ");
+  const counts = {};
+  for (const id of Object.keys(profile.solved)) {
+    const theme = PUZZLES[id] && PUZZLES[id][0];
+    if (!theme) continue;
+    counts[theme] = (counts[theme] || 0) + 1;
+  }
+  const maxC = Math.max(1, ...Object.values(counts));
+  const bars = Object.keys(counts).sort().map((theme) =>
+    `<div class="barline"><span>${THEME[theme] || theme}</span><div class="bar"><i style="width:${Math.round(counts[theme] / maxC * 100)}%"></i></div><b>${counts[theme]}</b></div>`).join("")
+    || `<p class="tag">Solve a puzzle and the bars show up.</p>`;
+  return `<section class="sub"><header class="top"><button class="ghost" data-act="home">Back</button>${muteBtn()}</header>
+    <h1>Stats</h1>
+    <p class="rankline" id="rushnote">${rankName(profile.rating)} · <b>${profile.rating}</b> · best rush ${profile.rushBest || 0}</p>
+    <svg class="graph" viewBox="0 0 280 88" aria-label="Rating graph"><polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="3"/></svg>
+    <div class="scroll">${bars}</div>
+  </section>`;
+}
+let teaserTimer = 0;
+function startTeaser() {
+  clearInterval(teaserTimer);
+  const puzzle = allPuzzles().find((p) => p.mateIn === 2) || allPuzzles()[0];
+  if (!puzzle) return;
+  const frames = [];
+  let pos = parseFen(puzzle.fen);
+  frames.push(clone(pos));
+  for (const u of puzzle.moves) {
+    pos = clone(pos);
+    make(pos, uciToMove(u));
+    frames.push(clone(pos));
+  }
+  let i = 0;
+  const draw = () => {
+    const board = document.getElementById("teaser");
+    if (!board) { clearInterval(teaserTimer); return; }
+    board.innerHTML = miniFrom(frames[i % frames.length]);
+    i++;
+  };
+  draw();
+  teaserTimer = setInterval(draw, 850);
+}
+function miniFrom(pos) {
+  let squares = "";
+  let pieces = "";
+  for (let row = 0; row < 8; row++) {
+    for (let col = 0; col < 8; col++) {
+      const sq = (7 - row) * 8 + col;
+      const p = pos.sq[sq];
+      squares += `<i class="sq ${((sq & 7) + (sq >> 3)) % 2 === 0 ? "dark" : ""}"></i>`;
+      if (p) {
+        pieces += `<i class="pc ${p <= 6 ? "pw" : "pb"}" style="transform:translate(${col * 100}%,${row * 100}%)">${svg(kindOf(p))}</i>`;
+      }
+    }
+  }
+  return `<div class="squares">${squares}</div><div class="pieces">${pieces}</div>`;
+}
 function tick() {
+  if (S.mode === "rush" && S.rush && S.screen === "play") {
+    const clock = document.getElementById("rushclock");
+    if (clock) clock.textContent = clockText();
+    if (performance.now() >= S.rush.ends && S.phase !== "anim") endRush();
+    return;
+  }
   if (S.screen !== "play" || S.phase === "done" || S.timed) return;
   const bar = document.getElementById("timer");
   if (!bar) return;
@@ -959,6 +1128,18 @@ function tick() {
   }
 }
 
+function celebrate() {
+  const board = document.getElementById("board");
+  if (!board) return;
+  board.classList.add("solved");
+  for (let i = 0; i < 10; i++) {
+    const el = document.createElement("i");
+    el.className = "confetti c" + (i % 3);
+    el.style.left = `${8 + (i * 9) % 84}%`;
+    el.style.animationDelay = `${i * 0.035}s`;
+    board.appendChild(el);
+  }
+}
 function shake() {
   const board = document.getElementById("board");
   if (!board) return;
@@ -1101,3 +1282,6 @@ const audio = {
   fail() { tone(320, 0.12, "sawtooth", 0.03, 160); },
   right() { tone(698, 0.06, "sine", 0.045); setTimeout(() => tone(880, 0.08, "sine", 0.04), 55); },
 };
+
+setInterval(tick, 200);
+render();

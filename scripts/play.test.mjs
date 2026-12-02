@@ -112,6 +112,18 @@ if (after.games < 2) throw new Error(`reload lost progress: ${JSON.stringify(aft
 if (!Object.keys(after.solved).length) throw new Error("no solved puzzles stored");
 
 await page.setViewportSize({ width: 350, height: 480 });
+await page.goto(BASE);
+await page.getByRole("heading", { name: "Pocket Mate" }).waitFor();
+const homeClip = await page.evaluate(() => {
+  const bad = [];
+  for (const n of document.querySelectorAll("button, h1")) {
+    const r = n.getBoundingClientRect();
+    if (r.width < 2) continue;
+    if (r.top < -1 || r.left < -1 || r.bottom > 481 || r.right > 351) bad.push(n.textContent.trim().slice(0, 24));
+  }
+  return bad;
+});
+if (homeClip.length) throw new Error("home clips: " + homeClip.join(", "));
 await page.getByRole("button", { name: "Packs" }).click();
 await page.getByRole("button", { name: /Forks/ }).click();
 await page.locator("#board").waitFor();
@@ -174,6 +186,19 @@ for (let i = 0; i < m3moves.length; i += 2) {
   }
 }
 await page.locator("#sheet[data-result='1']").waitFor();
+
+await page.setViewportSize({ width: 390, height: 700 });
+await page.goto(BASE);
+await page.getByRole("button", { name: "Rush" }).click();
+await page.locator("#rushclock").waitFor();
+const rushActions = await page.locator(".actions").getAttribute("hidden");
+if (rushActions === null) throw new Error("rush still shows hint and solution");
+await shotBoth(page, "rush");
+await page.getByRole("button", { name: "Back", exact: true }).click();
+await page.getByRole("button", { name: "Stats" }).click();
+await page.getByRole("heading", { name: "Stats" }).waitFor();
+await page.setViewportSize({ width: 1280, height: 800 });
+await shotBoth(page, "stats");
 
 const external = requests.filter((u) => !u.startsWith(BASE) && !u.startsWith("data:"));
 if (external.length) throw new Error(`external requests: ${external.join("\n")}`);

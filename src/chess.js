@@ -356,21 +356,39 @@ export function perft(s, depth) {
   return n;
 }
 
+function orderForMate(s, ms) {
+  const ranked = [];
+  for (let i = 0; i < ms.length; i++) {
+    const m = ms[i];
+    const cap = s.sq[m.t] ? 2 : 0;
+    const u = make(s, m);
+    const chk = inCheck(s) ? 5 : 0;
+    unmake(s, m, u);
+    ranked.push({ m, k: cap + chk });
+  }
+  ranked.sort((a, b) => b.k - a.k);
+  const out = [];
+  for (let i = 0; i < ranked.length; i++) out.push(ranked[i].m);
+  return out;
+}
+
 /** Side to move forces checkmate within `movesLeft` of their own moves. */
 export function forcesMate(s, movesLeft) {
-  const ms = legalMoves(s);
+  const ms = orderForMate(s, legalMoves(s));
   for (let i = 0; i < ms.length; i++) {
     const m = ms[i];
     const u = make(s, m);
     let ok = false;
     if (isCheckmate(s)) ok = true;
-    else if (movesLeft > 1 && legalMoves(s).length > 0) {
+    else if (movesLeft > 1) {
       const replies = legalMoves(s);
-      ok = true;
-      for (let j = 0; j < replies.length; j++) {
-        const u2 = make(s, replies[j]);
-        if (!forcesMate(s, movesLeft - 1)) { ok = false; unmake(s, replies[j], u2); break; }
-        unmake(s, replies[j], u2);
+      if (replies.length) {
+        ok = true;
+        for (let j = 0; j < replies.length; j++) {
+          const u2 = make(s, replies[j]);
+          if (!forcesMate(s, movesLeft - 1)) { ok = false; unmake(s, replies[j], u2); break; }
+          unmake(s, replies[j], u2);
+        }
       }
     }
     unmake(s, m, u);
@@ -381,7 +399,7 @@ export function forcesMate(s, movesLeft) {
 
 /** The only move that forces mate within movesLeft, or null. */
 export function uniqueMateMove(s, movesLeft) {
-  const ms = legalMoves(s);
+  const ms = orderForMate(s, legalMoves(s));
   let found = null;
   for (let i = 0; i < ms.length; i++) {
     const m = ms[i];

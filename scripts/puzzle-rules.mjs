@@ -33,6 +33,17 @@ export function checkPuzzle(p) {
   const legal0 = legalMoves(s);
   if (legal0.length < 2) return "no choice";
 
+  if (p.theme === "defend") {
+    const scored = scoreAll(s, 3);
+    const mine = scored.scored.find((x) => uciOf(x.m) === ucis[0]);
+    if (!mine) return "defend missing";
+    if (legal0.length < 2) return "no choice";
+    if (scored.scored.some((x) => uciOf(x.m) !== ucis[0] && x.sc >= mine.sc - 2)) return "defend not unique";
+    if (!(scored.second < -2000 || mine.sc >= scored.second + 4)) return "defend too soft";
+    if (!legal0.some((m) => sameMove(m, moves[0]))) return "defend illegal";
+    return null;
+  }
+
   if (p.mateIn > 0) {
     if (p.mateIn < 1 || p.mateIn > 3) return "bad mate distance";
     if (ucis.length !== p.mateIn * 2 - 1) return "mate line length";
