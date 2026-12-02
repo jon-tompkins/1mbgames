@@ -80,7 +80,7 @@ button, input { font-family: inherit; }
 #hud { z-index: 2; pointer-events: none; }
 .overlay { z-index: 3; }
 #pause-layer, #modal { z-index: 5; }
-#hud button, #dock, #abilities, #dock-info, #tray { pointer-events: auto; }
+#hud button, #dock, #dock-info, #tray { pointer-events: auto; }
 button { touch-action: manipulation; }
 
 .topbar {
@@ -247,44 +247,6 @@ button:focus-visible { outline: 3px solid #fff1c2; outline-offset: 2px; }
   width: 100%;
   background: linear-gradient(90deg, #c62828, #ff8a50);
 }
-
-#abilities {
-  position: absolute;
-  right: 1cqw;
-  top: 8cqw;
-  display: flex;
-  flex-direction: column;
-  gap: 0.6cqw;
-}
-
-.ab {
-  position: relative;
-  width: 6.4cqw;
-  height: 6.4cqw;
-  border-radius: 1.1cqw;
-  border: 2px solid #8a5a22;
-  background: radial-gradient(circle at 40% 30%, #fff6e0, #f0c36a 40%, #c4843a);
-  color: #3a2412;
-  box-shadow: 0 0.28cqw 0 #6b4520;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  line-height: 1.05;
-  overflow: hidden;
-}
-.ab b { font-size: 1.15cqw; }
-.ab small { font-size: 0.95cqw; font-weight: 650; }
-.ab i {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 0;
-  background: rgba(30, 18, 10, 0.55);
-}
-.ab.armed { box-shadow: 0 0 0 0.22cqw #fff1c2, 0 0.28cqw 0 #6b4520; }
-.ab.cooling { filter: saturate(0.7); }
 
 #toast {
   position: absolute;
@@ -810,8 +772,6 @@ html.compact .controls button { width: 40px; height: 40px; border-radius: 10px; 
 html.compact #call-wave { width: auto; height: 40px; padding: 0 12px; }
 
 html.compact #play-bar {
-  right: calc(52px + var(--safe-r));
-  padding-right: 6px;
   gap: 4px;
 }
 html.compact #dock {
@@ -831,35 +791,6 @@ html.compact .card {
 html.compact .card canvas { height: 32px; width: 60px; }
 html.compact .card .nm { font-size: 11px; }
 html.compact .card .pr { font-size: 11px; margin-top: 0; }
-html.compact #abilities {
-  position: absolute;
-  z-index: 6;
-  top: 0;
-  bottom: 0;
-  right: 0;
-  left: auto;
-  width: calc(52px + var(--safe-r));
-  margin: 0;
-  padding: 4px calc(4px + var(--safe-r)) 4px 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  gap: 6px;
-  background: transparent;
-  pointer-events: none;
-}
-html.compact .ab { pointer-events: auto; }
-html.compact .ab {
-  width: 44px;
-  height: 44px;
-  min-width: 40px;
-  min-height: 40px;
-  border-radius: 10px;
-  box-shadow: none;
-}
-html.compact .ab b { font-size: 11px; }
-html.compact .ab small { font-size: 10px; }
 
 html.compact #dock-info {
   display: flex;

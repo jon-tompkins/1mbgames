@@ -12,7 +12,6 @@ import {
   tryBuildAt,
   tryUpgrade,
   upgradeCost,
-  useAbility,
   type Stats,
 } from './engine'
 import type { Match, TowerId } from './types'
@@ -243,29 +242,8 @@ function tryOneUpgrade(match: Match, respectPlan: boolean) {
   if (bestId >= 0) tryUpgrade(match, bestId)
 }
 
-function useAbilities(match: Match) {
-  if (match.phase !== 'wave' || match.enemies.length === 0) return
-  if (match.cooldowns.bomb <= 0) {
-    let spot: { x: number; y: number; n: number } | null = null
-    for (const enemy of match.enemies) {
-      let n = 0
-      for (const other of match.enemies) if (dist2(enemy, other) <= 72 * 72) n++
-      if (!spot || n > spot.n) spot = { x: enemy.x, y: enemy.y, n }
-    }
-    if (spot && spot.n >= 4) useAbility(match, 'bomb', spot.x, spot.y)
-  }
-  if (match.cooldowns.glue <= 0) {
-    let front = match.enemies.find((e) => e.alive && !e.flying) ?? null
-    for (const enemy of match.enemies) {
-      if (!enemy.flying && (!front || enemy.dist > front.dist)) front = enemy
-    }
-    const ground = match.enemies.filter((e) => !e.flying).length
-    const scary = match.enemies.some((e) => e.armor >= 0.4 || e.kind.startsWith('boss') || e.maxShield > 0)
-    if (front && (ground >= 6 || scary)) useAbility(match, 'glue', front.x, front.y)
-  }
-  if (match.cooldowns.drum <= 0 && match.drumLeft <= 0 && match.enemies.length >= 8 && match.towers.length >= 3) {
-    useAbility(match, 'drum')
-  }
+function useAbilities(_match: Match) {
+  /* Balance is the towers. No active abilities. */
 }
 
 export interface BotOptions {

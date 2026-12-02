@@ -615,11 +615,6 @@ function unlocksBetween(before: number, after: number): UnlockNote[] {
       notes.push({ title: TOWERS[item.id].name, text: item.role, kind: 'tower' })
     }
   }
-  for (const id of ['glue', 'drum'] as const) {
-    if (ABILITY_NEED[id] > before && ABILITY_NEED[id] <= after) {
-      notes.push({ title: ABILITIES[id].name, text: ABILITIES[id].blurb, kind: 'ability' })
-    }
-  }
   return notes
 }
 
@@ -877,8 +872,6 @@ function howHtml(): string {
       <div>
         <h3>Waves</h3>
         <p>Start when you are ready. Call the next wave early for extra gold. Wait too long and it starts itself.</p>
-        <h3>Abilities</h3>
-        <p>Glue slows the road. Drum speeds every tower for a moment. Bomb is a small blast on a long cooldown, and it shows up late.</p>
         <h3>Stars</h3>
         <p>A clear is 1 star. 40% lives left is 2. 75% is 3. First clear of a road pays 2 extra. First perfect clear pays 1 more. Spend them in the Armory. They stay on this device.</p>
       </div>

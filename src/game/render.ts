@@ -355,7 +355,7 @@ export function renderPlay(ctx: Ctx, view: PlayView) {
   const frame = contentFrame(
     ctx,
     match,
-    compact ? { l: 8, r: 64, t: narrow ? 88 : 48, b: bottom } : { l: 12, r: 88, t: 8, b: bottom },
+    compact ? { l: 8, r: 10, t: narrow ? 88 : 48, b: bottom } : { l: 12, r: 14, t: 8, b: bottom },
   )
   playCam = frame
   const jx = shake > 0.2 ? (Math.random() - 0.5) * shake : 0

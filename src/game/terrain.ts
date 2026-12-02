@@ -33,12 +33,12 @@ function valueNoise(x: number, y: number, seed: number): number {
 }
 
 function grassColors(biome: string, id: string): [string, string, string] {
-  if (id === 'kite') return ['#6a6840', '#8e8660', '#4e5838']
-  if (biome === 'barley') return ['#8a7040', '#c2a468', '#6a623c']
-  if (biome === 'creek') return ['#4e6040', '#6e7850', '#6a5c40']
-  if (biome === 'yarn') return ['#6a6450', '#8a8470', '#4e4838']
-  if (biome === 'night') return ['#141c1a', '#24302c', '#101614']
-  return ['#5e6240', '#8a8460', '#4a5038']
+  if (id === 'kite') return ['#8a7a52', '#c2a56e', '#6e6444']
+  if (biome === 'barley') return ['#a08448', '#d4b478', '#7a6840']
+  if (biome === 'creek') return ['#6a7048', '#8a9460', '#5a5840']
+  if (biome === 'yarn') return ['#7a7058', '#a89878', '#5c5644']
+  if (biome === 'night') return ['#1c2622', '#2c3832', '#141c18']
+  return ['#8b784c', '#c6aa74', '#6e6244']
 }
 
 function paintGrass(ctx: CanvasRenderingContext2D, biome: string, id: string, seed: number) {
@@ -58,25 +58,16 @@ function paintGrass(ctx: CanvasRenderingContext2D, biome: string, id: string, se
   const C = parse(alt)
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      const n = valueNoise(x / 22, y / 22, seed) * 0.62 + valueNoise(x / 8, y / 8, seed + 3) * 0.38
-      const dirt = valueNoise(x / 31, y / 24, seed + 9)
-      const t = dirt > 0.62 ? dirt : n
-      const from = dirt > 0.62 ? B : A
-      const to = dirt > 0.62 ? C : B
+      const n = valueNoise(x / 64, y / 64, seed) * 0.78 + valueNoise(x / 28, y / 28, seed + 4) * 0.22
+      const sand = valueNoise(x / 46, y / 40, seed + 9)
       const i = (y * w + x) * 4
-      let r = (from[0] ?? 0) + ((to[0] ?? 0) - (from[0] ?? 0)) * t
-      let gv = (from[1] ?? 0) + ((to[1] ?? 0) - (from[1] ?? 0)) * t
-      let b = (from[2] ?? 0) + ((to[2] ?? 0) - (from[2] ?? 0)) * t
-      const grit = valueNoise(x / 2.2, y / 2.2, seed + 11)
-      if (grit > 0.84) {
-        r *= 0.62
-        gv *= 0.58
-        b *= 0.52
-      } else if (grit < 0.07) {
-        r = Math.min(255, r + 26)
-        gv = Math.min(255, gv + 20)
-        b = Math.min(255, b + 10)
+      const mix = (channel: number) => {
+        const soil = (A[channel] ?? 0) + ((B[channel] ?? 0) - (A[channel] ?? 0)) * n
+        return soil + ((C[channel] ?? 0) - soil) * sand * 0.45
       }
+      const r = mix(0)
+      const gv = mix(1)
+      const b = mix(2)
       data[i] = r
       data[i + 1] = gv
       data[i + 2] = b
@@ -101,10 +92,22 @@ function strokeRoad(ctx: CanvasRenderingContext2D, pts: { x: number; y: number }
 }
 
 function castShadow(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number) {
-  ctx.fillStyle = 'rgba(28, 22, 12, 0.4)'
+  ctx.fillStyle = 'rgba(48, 36, 18, 0.22)'
   ctx.beginPath()
-  ctx.ellipse(x + rx * 0.45, y + 7, rx, ry, 0.4, 0, Math.PI * 2)
+  ctx.ellipse(x + rx * 0.28, y + 9, rx * 1.25, ry * 1.2, 0.15, 0, Math.PI * 2)
   ctx.fill()
+}
+
+function scrubClump(ctx: CanvasRenderingContext2D, x: number, y: number, rand: () => number) {
+  castShadow(ctx, x, y, 22, 8)
+  for (let i = 0; i < 5; i++) {
+    const ox = (rand() - 0.5) * 26
+    const oy = (rand() - 0.45) * 12
+    ctx.fillStyle = i % 2 ? 'rgba(74, 92, 48, 0.72)' : 'rgba(98, 108, 58, 0.62)'
+    ctx.beginPath()
+    ctx.ellipse(x + ox, y + oy, 6 + rand() * 5, 3 + rand() * 2, rand() * 0.6, 0, Math.PI * 2)
+    ctx.fill()
+  }
 }
 
 function tree(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, biome: string, species: 'pine' | 'scrub', rand: () => number) {
@@ -264,6 +267,21 @@ export function paintField(ctx: CanvasRenderingContext2D, match: Match) {
   const seed = 400 + match.level.index * 131 + match.level.name.length * 17
   const rand = mulberry32(seed || 1)
   paintGrass(ctx, match.level.biome, match.level.id, seed)
+  for (let i = 0; i < 5; i++) {
+    const x = 80 + rand() * (WORLD.w - 160)
+    const y = 60 + rand() * (WORLD.h - 120)
+    const wash = ctx.createRadialGradient(x, y, 8, x, y, 120 + rand() * 70)
+    wash.addColorStop(0, biome === 'night' ? 'rgba(30, 40, 34, 0.2)' : 'rgba(214, 186, 128, 0.2)')
+    wash.addColorStop(1, 'rgba(214, 186, 128, 0)')
+    ctx.fillStyle = wash
+    ctx.fillRect(x - 220, y - 220, 440, 440)
+  }
+  for (let i = 0; i < 18; i++) {
+    const x = 40 + rand() * (WORLD.w - 80)
+    const y = 36 + rand() * (WORLD.h - 72)
+    if (distToPath(match.level.path, { x, y }).d < 54) continue
+    scrubClump(ctx, x, y, rand)
+  }
   const shade = ctx.createLinearGradient(0, 0, WORLD.w, WORLD.h)
   shade.addColorStop(0, 'rgba(255, 244, 220, 0.06)')
   shade.addColorStop(0.55, 'rgba(0,0,0,0)')
