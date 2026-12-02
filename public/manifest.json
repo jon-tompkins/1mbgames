@@ -1,7 +1,7 @@
 {
   "name": "Whiskerhold",
   "short_name": "Whiskerhold",
-  "description": "Rats hold the burrow. The Cat Legion wants the cheese.",
+  "description": "Hold the road.",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

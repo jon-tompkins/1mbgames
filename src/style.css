@@ -1038,29 +1038,44 @@ html.compact .sheet p, html.compact .sheet li { font-size: 13px; }
 }
 #skirmish.hidden { display: none !important; }
 html.touch .keys { display: none; }
-#modal .sheet {
-  display: flex;
-  flex-direction: column;
-  width: min(680px, 100%);
+#modal .sheet,
+#install .sheet,
+#unlock .sheet,
+#aircard .sheet {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(640px, 100%);
   max-height: 100%;
   min-height: 0;
   overflow: hidden;
+  margin: auto;
 }
-#install .sheet, #unlock .sheet {
-  width: min(520px, 100%);
-  max-height: 100%;
+#install .sheet,
+#unlock .sheet,
+#aircard .sheet {
+  grid-template-rows: auto;
   overflow: auto;
+  width: min(480px, 100%);
 }
-#modal-body { overflow: auto; min-height: 0; flex: 1 1 auto; padding-bottom: 8px; }
-#modal-close { flex: none; margin-top: 8px; }
+#modal-body {
+  overflow: auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+  padding-bottom: 4px;
+}
+#modal-close,
+#air-close,
+#install-close,
+#unlock-next {
+  margin-top: 8px;
+}
 html.compact #modal .sheet,
 html.compact #install .sheet,
-html.compact #unlock .sheet {
+html.compact #unlock .sheet,
+html.compact #aircard .sheet {
   max-height: 100%;
-  overflow: hidden;
+  width: min(100%, 640px);
 }
-html.compact #install .sheet,
-html.compact #unlock .sheet { overflow: auto; }
 #armory .levels-head {
   position: sticky;
   top: 0;

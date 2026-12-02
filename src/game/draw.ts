@@ -1191,29 +1191,23 @@ export function drawPad(ctx: Ctx, x: number, y: number, mode: 'idle' | 'go' | 'n
 
 export function drawCheeseDoor(ctx: Ctx, flash: number) {
   ctx.save()
-  ctx.translate(18, 0)
-  ctx.fillStyle = 'rgba(0,0,0,0.2)'
+  ctx.translate(10, 0)
+  ctx.fillStyle = 'rgba(0,0,0,0.28)'
   ctx.beginPath()
-  ctx.ellipse(0, 8, 22, 8, 0, 0, Math.PI * 2)
+  ctx.ellipse(2, 12, 26, 8, 0, 0, Math.PI * 2)
   ctx.fill()
-  ctx.fillStyle = '#6b4228'
-  ctx.beginPath()
-  ctx.moveTo(-18, 8)
-  ctx.lineTo(-18, -8)
-  ctx.quadraticCurveTo(-18, -28, 0, -30)
-  ctx.quadraticCurveTo(18, -28, 18, -8)
-  ctx.lineTo(18, 8)
-  ctx.fill()
-  ctx.fillStyle = flash > 0 ? '#ffb4a8' : '#f2c14a'
-  ctx.beginPath()
-  ctx.arc(0, -6, 14, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.fillStyle = '#e0a83a'
-  ctx.beginPath()
-  ctx.arc(-4, -10, 3, 0, Math.PI * 2)
-  ctx.arc(5, -4, 2.4, 0, Math.PI * 2)
-  ctx.arc(-2, 0, 2, 0, Math.PI * 2)
-  ctx.fill()
+  ctx.fillStyle = '#5c564e'
+  ctx.fillRect(-18, -16, 36, 28)
+  ctx.strokeStyle = '#241c16'
+  ctx.lineWidth = 3
+  ctx.strokeRect(-18, -16, 36, 28)
+  ctx.fillStyle = flash > 0 ? '#ffb0a4' : '#3a342c'
+  ctx.fillRect(-10, -8, 20, 18)
+  ctx.strokeStyle = '#c4553a'
+  ctx.lineWidth = 2
+  ctx.strokeRect(-10, -8, 20, 18)
+  ctx.fillStyle = '#c4553a'
+  ctx.fillRect(-3, -2, 6, 6)
   ctx.restore()
 }
 

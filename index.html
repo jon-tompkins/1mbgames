@@ -9,7 +9,7 @@
     <title>Whiskerhold</title>
     <meta
       name="description"
-      content="Whiskerhold is a tower defense game. Rats hold the burrow. The Cat Legion wants the cheese."
+      content="Whiskerhold is a tower defense game. Hold the road."
     />
     <meta name="theme-color" content="#74b84a" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -20,7 +20,7 @@
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <link
       rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='36' r='18' fill='%23d08a52'/%3E%3Ccircle cx='18' cy='18' r='10' fill='%23d08a52'/%3E%3Ccircle cx='46' cy='18' r='10' fill='%23d08a52'/%3E%3Ccircle cx='18' cy='18' r='5' fill='%23f4a3b8'/%3E%3Ccircle cx='46' cy='18' r='5' fill='%23f4a3b8'/%3E%3Ccircle cx='26' cy='34' r='2.2' fill='%23241c14'/%3E%3Ccircle cx='38' cy='34' r='2.2' fill='%23241c14'/%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='8' y='40' width='48' height='12' rx='3' fill='%234a4038'/%3E%3Crect x='26' y='18' width='12' height='24' fill='%232a241c'/%3E%3Crect x='36' y='22' width='18' height='6' fill='%236b5344'/%3E%3C/svg%3E"
     />
   </head>
   <body>
@@ -31,8 +31,8 @@
         <div id="hud" class="hidden">
           <header class="topbar">
             <div class="stats">
-              <div class="stat gold" title="Crumbs">
-                <span class="coin" aria-hidden="true"></span>
+              <div class="stat gold" title="Gold">
+                <span class="coin" aria-hidden="true" title="Gold"></span>
                 <span id="gold">0</span>
               </div>
               <div class="stat lives" title="Lives">
@@ -62,18 +62,18 @@
 
           <aside id="abilities">
             <button class="ab" data-ab="bomb" type="button">
-              <b>Cheese</b>
-              <small>Bomb</small>
+              <b>Bomb</b>
+              <small>Splash</small>
               <i></i>
             </button>
             <button class="ab" data-ab="glue" type="button">
               <b>Glue</b>
-              <small>Pot</small>
+              <small>Slow</small>
               <i></i>
             </button>
             <button class="ab" data-ab="drum" type="button">
-              <b>War</b>
-              <small>Drum</small>
+              <b>Drum</b>
+              <small>Haste</small>
               <i></i>
             </button>
           </aside>
@@ -94,7 +94,7 @@
             <div class="sheet">
               <p class="eyebrow">Aircraft</p>
               <h2>They left the road</h2>
-              <p>Cannons, mortars, and mint cannot touch them. Flak and the missile battery can. The gun and the rifle can too, but they hit softer.</p>
+              <p>Cannon, mortar, and cryo cannot touch them. Flak and missiles can. Gatling and the rifle can too, but they hit softer.</p>
               <button id="air-close" type="button" class="btn">Got it</button>
             </div>
           </div>
@@ -116,18 +116,18 @@
         <div id="pause-layer" class="hidden">
           <div class="pause-card">
             <h2>Paused</h2>
-            <p>The cats are waiting. Rude of them, but useful.</p>
+            <p>The column is waiting.</p>
             <button id="resume" type="button" class="btn">Resume</button>
           </div>
         </div>
 
         <section id="title" class="overlay">
           <div class="title-card">
-            <p class="eyebrow">A burrow defense</p>
+            <p class="eyebrow">Tower defense</p>
             <h1>Whiskerhold</h1>
-            <p class="tag">The cats want the cheese. The rats have other plans.</p>
+            <p class="tag">Hold the road.</p>
             <div class="title-actions">
-              <button id="play" type="button" class="btn">Defend the burrow</button>
+              <button id="play" type="button" class="btn">Hold the road</button>
               <button id="title-armory" type="button" class="btn ghost">Armory</button>
               <button id="title-full" type="button" class="btn ghost">Full screen</button>
               <p id="title-stars" class="tag"></p>
@@ -158,7 +158,7 @@
             <h3>Skirmish</h3>
             <p>A seeded road. Share the seed and you share the map.</p>
             <div class="skirmish-controls">
-              <label>Seed <input id="seed" type="text" value="whisker" maxlength="24" autocomplete="off" /></label>
+              <label>Seed <input id="seed" type="text" value="line" maxlength="24" autocomplete="off" /></label>
               <button id="seed-random" type="button" class="btn ghost">Random seed</button>
               <button id="seed-play" type="button" class="btn">March</button>
             </div>
@@ -177,7 +177,7 @@
         <section id="result" class="overlay hidden">
           <div class="result-card">
             <p id="result-kicker" class="eyebrow">Hold</p>
-            <h2 id="result-title">The burrow stands</h2>
+            <h2 id="result-title">Road held</h2>
             <div id="result-stars" class="stars"></div>
             <p id="result-quip"></p>
             <ul id="result-stats"></ul>
@@ -198,7 +198,7 @@
         <div id="install" class="hidden">
           <div class="sheet install-sheet">
             <h2>Play full screen</h2>
-            <p>iPhone Safari keeps its address bar on websites. Add Whiskerhold to your Home Screen, then open it from the icon.</p>
+            <p>iPhone Safari keeps its address bar on websites. Add this to your Home Screen, then open it from the icon.</p>
             <ol class="steps">
               <li>
                 <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">
@@ -218,8 +218,8 @@
         <div id="unlock" class="hidden">
           <div class="sheet unlock-sheet">
             <p id="unlock-kicker" class="eyebrow">New tower unlocked</p>
-            <h2 id="unlock-title">Cheddar Mortar</h2>
-            <p id="unlock-text">Splash. Misses sky-cats</p>
+            <h2 id="unlock-title">Mortar</h2>
+            <p id="unlock-text">Splash. Misses aircraft.</p>
             <button id="unlock-next" type="button" class="btn">Onward</button>
           </div>
         </div>
@@ -236,7 +236,7 @@
         <div>
           <p class="eyebrow">Whiskerhold</p>
           <h2>Turn sideways</h2>
-          <p>The burrow is defended in landscape.</p>
+          <p>Play in landscape.</p>
         </div>
       </div>
     </div>

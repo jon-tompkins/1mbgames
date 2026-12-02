@@ -21,16 +21,16 @@ import type { AbilityId, Enemy, EnemyId, Match, Shot, Tower, TowerId } from './t
 export const STEP = 1 / 60
 
 const NOTICES: Partial<Record<EnemyId, string>> = {
-  armor: 'Iron Toms shrug off weak shots. A rifle ignores a lot of that plate.',
-  swarm: 'Pouncelets come in a crowd. Splash and fast guns thin them out.',
-  flyer: 'Sky moggies sail over cannons, mortars, and mint. Flak, missiles, guns, and rifles can see them.',
-  healer: 'Field nurses mend the cats beside them. A splash catches the whole clump.',
-  shield: 'Buckler cats soak hits until the bubble fails.',
-  walker: 'Stilt cats stride over ruts. They are armored, but they still use the road.',
-  heavy: 'Tin brutes are slow and plated. Save the rifle and the mortar for them.',
-  jet: 'Yarn darts are fast and thin. A flak burst or a missile is kinder than hoping.',
-  bomber: 'Cheddar wings are fat in the sky. They ignore the road completely.',
-  balloon: 'Basket cats drift. They take a lot of sky-shots and they do not hurry.',
+  armor: 'Armor shrugs off weak shots. The rifle punches through more of it.',
+  swarm: 'Swarms come in a crowd. Splash and fast guns thin them out.',
+  flyer: 'Planes fly over cannons, mortars, and cryo. Flak, missiles, gatling, and the rifle can see them.',
+  healer: 'Medics heal the units beside them. Splash catches the clump.',
+  shield: 'Shields soak hits until the bubble fails.',
+  walker: 'Walkers are armored and stay on the road.',
+  heavy: 'Heavies are slow and plated. Save the rifle and the mortar.',
+  jet: 'Jets are fast. Flak or a missile is the clean hit.',
+  bomber: 'Bombers stay in the sky. They ignore the road.',
+  balloon: 'Balloons are slow and tough. They take a lot of sky shots.',
 }
 
 export function starCount(lives: number, max: number): number {
@@ -361,7 +361,7 @@ export function tryBuild(match: Match, slotIndex: number, kind: TowerId): { ok: 
   if (!slot) return { ok: false, reason: 'No pad there' }
   if (match.towers.some((t) => t.slot === slotIndex)) return { ok: false, reason: 'Pad taken' }
   const def = TOWERS[kind]
-  if (match.gold < def.cost) return { ok: false, reason: `Need ${def.cost} crumbs` }
+  if (match.gold < def.cost) return { ok: false, reason: `Need ${def.cost} gold` }
   match.gold -= def.cost
   const near = distToPath(match.level.path, slot)
   const angle = pointAt(match.level.path, near.along).angle
@@ -387,7 +387,7 @@ export function tryUpgrade(match: Match, towerId: number): { ok: boolean; reason
   if (!tower) return { ok: false, reason: 'No tower' }
   const cost = upgradeCost(tower)
   if (cost == null) return { ok: false, reason: 'Fully upgraded' }
-  if (match.gold < cost) return { ok: false, reason: `Need ${cost} crumbs` }
+  if (match.gold < cost) return { ok: false, reason: `Need ${cost} gold` }
   match.gold -= cost
   tower.spent += cost
   tower.tier = (tower.tier + 1) as 0 | 1 | 2
@@ -449,7 +449,7 @@ export function useAbility(
       hits++
     }
   }
-  if (hits === 0) return { ok: false, reason: 'No cats there' }
+  if (hits === 0) return { ok: false, reason: 'Nothing there' }
   match.cooldowns.bomb = ABILITIES.bomb.cooldown
   match.events.push({ t: 'ability', kind, x, y })
   match.events.push({ t: 'hit', kind: 'mortar', x, y, splash: radius })

@@ -49,13 +49,13 @@ export function specialBlurb(kind: TowerId): string {
     case 'gatling':
       return 'Tracers bite aircraft harder'
     case 'mortar':
-      return 'Bigger cheddar splash'
+      return 'Bigger splash'
     case 'frost':
       return 'Deeper chill, longer slow'
     case 'sniper':
       return 'More of the shot ignores armor'
     case 'press':
-      return 'The press pays more crumbs'
+      return 'Supply pays more gold'
     case 'banner':
       return 'The rally hits harder'
     case 'flak':
@@ -73,6 +73,6 @@ export const STAT_COPY: Record<StatKey, { name: string; blurb: string }> = {
 }
 
 export const GLOBAL_COPY = {
-  gold: ['Starting crumbs', 'Begin each hold with more cheese.', [40, 90, 150]],
-  lives: ['Spare lives', 'The door holds a little longer.', [2, 5, 8]],
+  gold: ['Starting gold', 'Begin each road with more gold.', [40, 90, 150]],
+  lives: ['Spare lives', 'More lives at the start of a road.', [2, 5, 8]],
 } as const

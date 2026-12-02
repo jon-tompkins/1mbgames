@@ -17,7 +17,8 @@ import {
   waveGroups,
 } from './game/content'
 import { makeSkirmish } from './game/skirmish'
-import { drawCatUnit, paintTowerIcon } from './game/draw'
+import { spriteIcon, spritesReady } from './game/sprites'
+import type { SpriteName } from './game/sprite-frames'
 import {
   STEP,
   bossAlive,
@@ -282,16 +283,27 @@ const FIELD: Record<string, string> = {
 const LOADOUT: { id: TowerId; need: number; short: string; role: string }[] = [
   { id: 'crumb', need: 1, short: 'Cannon', role: 'Ground. Shells along the road' },
   { id: 'gatling', need: 1, short: 'Gun', role: 'Both. Fast tracers, softer on aircraft' },
-  { id: 'frost', need: 1, short: 'Mint', role: 'Ground. Slows a clump on the road' },
+  { id: 'frost', need: 1, short: 'Cryo', role: 'Ground. Slows a clump on the road' },
   { id: 'mortar', need: 2, short: 'Mortar', role: 'Ground. Arcing splash' },
   { id: 'flak', need: 2, short: 'Flak', role: 'Air only. Bursts among aircraft' },
   { id: 'sniper', need: 3, short: 'Rifle', role: 'Both. Long range, softer on aircraft' },
   { id: 'sam', need: 3, short: 'SAM', role: 'Air only. Homing missiles' },
-  { id: 'press', need: 4, short: 'Press', role: 'Camp. Earns crumbs over time' },
+  { id: 'press', need: 4, short: 'Supply', role: 'Pays gold on a timer' },
   { id: 'banner', need: 5, short: 'Banner', role: 'Camp. Buffs nearby towers' },
 ]
 
 const ABILITY_NEED: Record<AbilityId, number> = { bomb: 1, glue: 2, drum: 3 }
+
+const UNIT_SPRITE: Record<string, SpriteName> = {
+  scout: 'scout', runner: 'scout', swarm: 'scout', armor: 'armor', healer: 'healer',
+  shield: 'shield', walker: 'walker', heavy: 'heavy', flyer: 'flyer', jet: 'jet',
+  bomber: 'bomber', gyro: 'gyro', balloon: 'balloon', boss1: 'boss1', boss2: 'boss2',
+  boss3: 'boss3', boss4: 'heavy', boss5: 'boss1',
+}
+
+function unitSprite(kind: string): SpriteName {
+  return UNIT_SPRITE[kind] ?? 'scout'
+}
 
 function fieldColor(): string {
   if (match?.level.id === 'kite') return '#6eae52'
@@ -426,7 +438,7 @@ function showLevels() {
 
 function playSkirmish() {
   const field = document.getElementById('seed')
-  const seed = (field instanceof HTMLInputElement ? field.value : '').trim() || 'whisker'
+  const seed = (field instanceof HTMLInputElement ? field.value : '').trim() || 'line'
   if (field instanceof HTMLInputElement) field.value = seed
   useSkirmish(makeSkirmish(seed))
   beginLevel('skirmish')
@@ -448,7 +460,7 @@ function paintArmory() {
   root.innerHTML = ''
   const globals = document.createElement('div')
   globals.className = 'armory-block'
-  globals.innerHTML = '<h3>The burrow</h3>'
+  globals.innerHTML = '<h3>The road</h3>'
   for (const key of ['gold', 'lives'] as const) {
     const level = save.armory[key]
     const cost = nextCost(level)
@@ -480,7 +492,7 @@ function paintArmory() {
     const icon = document.createElement('canvas')
     icon.width = 72
     icon.height = 56
-    paintTowerIcon(icon, item.id)
+    spriteIcon(icon, item.id)
     block.append(icon)
     const title = document.createElement('h3')
     title.innerHTML = `${TOWERS[item.id].name} <em>${targetClass(item.id)}</em>`
@@ -536,7 +548,7 @@ function paintCue() {
   if (!cue) return
   const who = must('who')
   who.textContent = cue.speaker
-  who.className = cue.side === 'narrator' ? 'narrator' : cue.side === 'right' && cue.speaker.includes('Purr') ? 'cat' : ''
+  who.className = cue.side === 'narrator' ? 'narrator' : ''
   const full = cue.text
   must('line').textContent = full.slice(0, Math.floor(shown))
 }
@@ -674,12 +686,12 @@ function showResult(win: boolean, stars: number, levelIndex: number) {
   resultWin = win
   const level = getLevels()[levelIndex]
   must('result-kicker').textContent = level?.name ?? 'Hold'
-  must('result-title').textContent = win ? 'The burrow stands' : 'The cats got in'
+  must('result-title').textContent = win ? 'Road held' : 'The line broke'
   const quips = [
-    'The cats got the couch. The couch is taking it personally.',
-    'Victory, with cat hair on the curtains.',
-    'A few crumbs lost. The good blankets made it.',
-    'The burrow barely looked up from its cheese.',
+    'They reached the base.',
+    'Road held.',
+    'Held, with lives to spare.',
+    'Clean hold.',
   ]
   must('result-quip').textContent = quips[win ? stars : 0] ?? quips[1]!
   must('result-next').classList.toggle('hidden', match?.level.id === 'skirmish')
@@ -866,20 +878,20 @@ function howHtml(): string {
   return `
     <div class="help-grid">
       <div>
-        <h3>The hold</h3>
-        <p>Cats march the dirt road toward the cheese door. Each one that arrives costs lives. Last life lost, the couch is theirs.</p>
+        <h3>The road</h3>
+        <p>Units follow the road to the base. Each one that arrives costs a life. At zero lives, the road is lost.</p>
         <h3>Building</h3>
-        <p>Open Build, then drag a weapon onto a pad. Or tap it, then tap a pad. Green pads are open. The ring is its reach. Upgrade twice, or sell for 60% of what you spent.</p>
+        <p>Open Build. Drag a tower onto a pad, or tap it, then tap a pad. The ring is its range. Upgrade twice, or sell for 60%.</p>
         <h3>Sky</h3>
-        <p>Cannons, mortars, and mint only see the road. Flak and the missile battery only see aircraft. The gun and the rifle see both, and hit aircraft a bit softer.</p>
+        <p>Cannon, mortar, and cryo only hit the road. Flak and missiles only hit aircraft. Gatling and the rifle hit both, softer in the sky.</p>
       </div>
       <div>
         <h3>Waves</h3>
-        <p>Start each march when you are ready. After that, call the next wave early for extra crumbs. Wait too long and it starts itself.</p>
+        <p>Start when you are ready. Call the next wave early for extra gold. Wait too long and it starts itself.</p>
         <h3>Abilities</h3>
-        <p>Cheese Bomb splashes any cat. Glue Pot sticks to the road. War Drum speeds every tower for a moment.</p>
+        <p>Bomb splashes ground and air. Glue slows the road. Drum speeds every tower for a moment.</p>
         <h3>Stars</h3>
-        <p>A clear pays 1 star, 40% lives left pays 2, 75% pays 3. The first clear of a hold pays 2 extra, and the first perfect clear pays 1 more. Spend them in the Armory. They stay on this device.</p>
+        <p>A clear is 1 star. 40% lives left is 2. 75% is 3. First clear of a road pays 2 extra. First perfect clear pays 1 more. Spend them in the Armory. They stay on this device.</p>
       </div>
     </div>
     <div class="keys">
@@ -947,7 +959,7 @@ function buildCards() {
     icon.width = 120
     icon.height = 72
     const ictx = icon.getContext('2d')
-    if (ictx) paintTowerIcon(icon, id)
+    if (ictx) spriteIcon(icon, id)
     const name = document.createElement('div')
     name.className = 'nm'
     name.innerHTML = `<span class="full">${def.name}</span><span class="short">${item.short}</span>`
@@ -1090,10 +1102,7 @@ function updateHud() {
       icon.width = 42
       icon.height = 32
       const ictx = icon.getContext('2d')
-      if (ictx) {
-        ictx.translate(16, 18)
-        drawCatUnit(ictx, group.kind, 0, 0, 0, ENEMIES[group.kind].shield)
-      }
+      if (ictx) spriteIcon(icon, unitSprite(group.kind))
       const count = document.createElement('span')
       count.textContent = compact ? String(group.count) : `${group.count} ${enemyLabel(group.kind)}`
       pip.append(icon, count)
@@ -1113,7 +1122,7 @@ function updateHud() {
     const stats = towerStats(match, tower)
     const cost = upgradeCost(tower)
     infoTitle.textContent = `${def.name}  ·  ${['I', 'II', 'III'][tower.tier]}`
-    if (tower.kind === 'press') infoStats.textContent = `${stats.gold} crumbs every ${stats.goldEvery}s`
+    if (tower.kind === 'press') infoStats.textContent = `${stats.gold} gold every ${stats.goldEvery}s`
     else if (tower.kind === 'banner') infoStats.textContent = `+${Math.round(stats.buffDmg * 100)}% damage in the ring`
     else {
       const notes = compact
@@ -1142,7 +1151,7 @@ function updateHud() {
     infoActions.classList.add('hidden')
   } else if (match.level.index === 0 && match.phase === 'prep') {
     infoTitle.textContent = compact ? 'Tap Start when ready' : 'Ready when you are'
-    infoStats.textContent = compact ? '' : 'Call the wave. Calling later waves early pays a few extra crumbs.'
+    infoStats.textContent = compact ? '' : 'Call the wave. Calling later waves early pays extra gold.'
     infoActions.classList.add('hidden')
   } else if (arming) {
     infoTitle.textContent = ABILITIES[arming].name
@@ -1176,7 +1185,7 @@ function updateHud() {
     if (small) {
       if (id === 'drum' && match.drumLeft > 0) small.textContent = `${Math.ceil(match.drumLeft)}s`
       else if (cd > 0) small.textContent = `${Math.ceil(cd)}s`
-      else small.textContent = id === 'bomb' ? 'Bomb' : id === 'glue' ? 'Pot' : 'Drum'
+      else small.textContent = id === 'bomb' ? 'Splash' : id === 'glue' ? 'Slow' : 'Haste'
     }
   }
 
@@ -1583,6 +1592,7 @@ document.addEventListener('gesturestart', (event) => {
 })
 
 buildCards()
+void spritesReady.then(() => buildCards())
 layout()
 fitCanvas()
 syncFullscreen()
